@@ -3,6 +3,7 @@
 #endif
 
 #include "kira_kvcache.h"
+#include "kira_hugepage.h"
 
 #include <errno.h>
 #include <math.h>
@@ -55,7 +56,9 @@ struct kira_kvc_ctx {
 
     kira_kvc_block_t *blocks;
     int32_t          *token_arena; /* num_blocks * block_size_tokens */
+    kira_huge_buf_t   token_arena_buf;
     uint8_t          *kv_arena;    /* num_blocks * bytes_per_block (optional) */
+    kira_huge_buf_t   kv_arena_buf;
     int32_t          *scratch_tokens; /* block_size_tokens scratch buffer */
 
     /* Clean free list (uncached, refcount == 0) */
@@ -212,6 +215,69 @@ static int kvc_compute_kv_slot_offsets(const kira_kvc_ctx_t *ctx,
     *out_k_offset = k_offset;
     *out_v_offset = v_offset;
     *out_vec_bytes = vec_bytes;
+    return KIRA_KVC_OK;
+}
+
+static bool kvc_alloc_slab(size_t bytes, kira_huge_buf_t *out_buf) {
+    if (!kira_huge_alloc(bytes, true, out_buf)) {
+        return false;
+    }
+    if (!out_buf->hugepage_hint && bytes >= KIRA_HUGEPAGE_SIZE) {
+        out_buf->hugepage_hint = kira_huge_advise_region(out_buf->ptr, bytes);
+    }
+    return true;
+}
+
+/*
+ * Head-major KV-cache block offset helper for tensor layout:
+ *   [num_layers][n_kv_heads][block_size_tokens][head_dim]
+ * Computes the byte offset for (layer, kv_head, pos_in_block, 0) with full
+ * size_t overflow checking across both the addressed slot and total block span.
+ */
+int kira_kv_head_major_offset(uint32_t num_layers,
+                              uint32_t n_kv_heads,
+                              uint32_t block_size_tokens,
+                              uint32_t head_dim,
+                              uint32_t layer,
+                              uint32_t kv_head,
+                              uint32_t pos_in_block,
+                              size_t elem_size,
+                              size_t *out_offset) {
+    if (out_offset != NULL) {
+        *out_offset = 0U;
+    }
+    if (!out_offset ||
+        num_layers == 0U || n_kv_heads == 0U ||
+        block_size_tokens == 0U || head_dim == 0U || elem_size == 0U ||
+        layer >= num_layers || kv_head >= n_kv_heads ||
+        pos_in_block >= block_size_tokens) {
+        return KIRA_KVC_ERR_ARGS;
+    }
+
+    size_t total_elems = 0U;
+    size_t total_bytes = 0U;
+    if (kvc_mul_overflow_size((size_t)num_layers, (size_t)n_kv_heads, &total_elems) ||
+        kvc_mul_overflow_size(total_elems, (size_t)block_size_tokens, &total_elems) ||
+        kvc_mul_overflow_size(total_elems, (size_t)head_dim, &total_elems) ||
+        kvc_mul_overflow_size(total_elems, elem_size, &total_bytes)) {
+        return KIRA_KVC_ERR_OVERFLOW;
+    }
+    (void)total_bytes;
+
+    size_t head_linear = 0U;
+    size_t tok_linear = 0U;
+    size_t elem_offset = 0U;
+    size_t byte_offset = 0U;
+    if (kvc_mul_overflow_size((size_t)layer, (size_t)n_kv_heads, &head_linear) ||
+        kvc_add_overflow_size(head_linear, (size_t)kv_head, &head_linear) ||
+        kvc_mul_overflow_size(head_linear, (size_t)block_size_tokens, &tok_linear) ||
+        kvc_add_overflow_size(tok_linear, (size_t)pos_in_block, &tok_linear) ||
+        kvc_mul_overflow_size(tok_linear, (size_t)head_dim, &elem_offset) ||
+        kvc_mul_overflow_size(elem_offset, elem_size, &byte_offset)) {
+        return KIRA_KVC_ERR_OVERFLOW;
+    }
+
+    *out_offset = byte_offset;
     return KIRA_KVC_OK;
 }
 
@@ -727,7 +793,7 @@ kira_kvc_ctx_t *kira_kvc_create(const kira_kvc_config_t *cfg) {
         kvc_mul_overflow_size((size_t)max_seqs, sizeof(kira_kvc_seq_t), &seqs_bytes)) {
         return NULL;
     }
-    (void)total_token_bytes;
+
     (void)blocks_bytes;
     (void)scratch_bytes;
     (void)seqs_bytes;
@@ -758,11 +824,12 @@ kira_kvc_ctx_t *kira_kvc_create(const kira_kvc_config_t *cfg) {
         kira_kvc_destroy(ctx);
         return NULL;
     }
-    ctx->token_arena = (int32_t *)calloc(total_token_slots, sizeof(int32_t));
-    if (!ctx->token_arena) {
+    (void)total_token_slots;
+    if (!kvc_alloc_slab(total_token_bytes, &ctx->token_arena_buf)) {
         kira_kvc_destroy(ctx);
         return NULL;
     }
+    ctx->token_arena = (int32_t *)ctx->token_arena_buf.ptr;
     ctx->scratch_tokens = (int32_t *)calloc(cfg->block_size_tokens, sizeof(int32_t));
     if (!ctx->scratch_tokens) {
         kira_kvc_destroy(ctx);
@@ -780,11 +847,11 @@ kira_kvc_ctx_t *kira_kvc_create(const kira_kvc_config_t *cfg) {
     }
 
     if (cfg->allocate_backing_memory) {
-        ctx->kv_arena = (uint8_t *)calloc(1U, total_kv_bytes);
-        if (!ctx->kv_arena) {
+        if (!kvc_alloc_slab(total_kv_bytes, &ctx->kv_arena_buf)) {
             kira_kvc_destroy(ctx);
             return NULL;
         }
+        ctx->kv_arena = (uint8_t *)ctx->kv_arena_buf.ptr;
     }
 
     for (uint32_t i = 0U; i < ctx->hash_bucket_count; ++i) {
@@ -815,10 +882,39 @@ void kira_kvc_destroy(kira_kvc_ctx_t *ctx) {
     }
     free(ctx->hash_buckets);
     free(ctx->scratch_tokens);
-    free(ctx->kv_arena);
-    free(ctx->token_arena);
+    kira_huge_free(&ctx->kv_arena_buf);
+    ctx->kv_arena = NULL;
+    kira_huge_free(&ctx->token_arena_buf);
+    ctx->token_arena = NULL;
     free(ctx->blocks);
     free(ctx);
+}
+
+int kira_kvc_advise_hugepages(kira_kvc_ctx_t *ctx) {
+    if (!ctx) {
+        return KIRA_KVC_ERR_ARGS;
+    }
+    if (ctx->kv_arena != NULL) {
+        size_t kv_len = ctx->kv_arena_buf.mapped_len;
+        if (kv_len == 0U && !kvc_mul_overflow_size((size_t)ctx->num_blocks, ctx->bytes_per_block, &kv_len)) {
+            /* Heap fallback: advise raw allocation if >= 2 MiB */
+        }
+        if (kv_len >= KIRA_HUGEPAGE_SIZE) {
+            ctx->kv_arena_buf.hugepage_hint = kira_huge_advise_region(ctx->kv_arena, kv_len);
+        }
+    }
+    if (ctx->token_arena != NULL) {
+        size_t tok_len = ctx->token_arena_buf.mapped_len;
+        size_t tok_slots = 0U;
+        if (tok_len == 0U &&
+            !kvc_mul_overflow_size((size_t)ctx->num_blocks, (size_t)ctx->block_size_tokens, &tok_slots)) {
+            (void)kvc_mul_overflow_size(tok_slots, sizeof(int32_t), &tok_len);
+        }
+        if (tok_len >= KIRA_HUGEPAGE_SIZE) {
+            ctx->token_arena_buf.hugepage_hint = kira_huge_advise_region(ctx->token_arena, tok_len);
+        }
+    }
+    return KIRA_KVC_OK;
 }
 
 int kira_kvc_seq_create(kira_kvc_ctx_t *ctx, uint32_t *out_seq_id) {

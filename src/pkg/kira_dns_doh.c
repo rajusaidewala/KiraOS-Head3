@@ -70,6 +70,9 @@ int kira_doh_b64url_encode(const uint8_t *in, size_t in_len,
         return KIRA_DOH_ERR_INVALID_ARG;
     }
 
+    if (in_len > (SIZE_MAX / 4u) * 3u) {
+        return KIRA_DOH_ERR_BUFFER_TOO_SMALL;
+    }
     size_t needed = kira_doh_b64url_encoded_len(in_len);
     if (out_cap <= needed) {
         return KIRA_DOH_ERR_BUFFER_TOO_SMALL;
@@ -405,9 +408,14 @@ int kira_doh_build_get_path(const char *endpoint,
     }
     const char *param = (strchr(ep, '?') != NULL) ? "&dns=" : "?dns=";
     size_t param_len = 5u;
+    if (wire_len > (SIZE_MAX / 4u) * 3u) {
+        return KIRA_DOH_ERR_BUFFER_TOO_SMALL;
+    }
     size_t b64_len = kira_doh_b64url_encoded_len(wire_len);
 
-    if (ep_len + param_len + b64_len + 1u > out_cap) {
+    if (ep_len >= out_cap ||
+        param_len >= out_cap - ep_len ||
+        b64_len >= out_cap - ep_len - param_len) {
         return KIRA_DOH_ERR_BUFFER_TOO_SMALL;
     }
 

@@ -939,3 +939,242 @@ int kira_drma_privacy_commit(kira_drma_ctx_t *ctx,
     dot->commit_seq++;
     return KIRA_DRMA_OK;
 }
+
+/* Studies 144/145/146: Explicit MPO vs Composed plane lease tracking */
+typedef enum {
+    KIRA_PLANE_LEASE_COMPOSED = 0,
+    KIRA_PLANE_LEASE_MPO      = 1,
+    KIRA_PLANE_LEASE_REVOKED  = 2
+} kira_plane_lease_state_t;
+
+typedef struct {
+    uint32_t                 plane_id;
+    uint32_t                 crtc_id;
+    uint32_t                 fb_id;
+    kira_plane_lease_state_t state;
+    uint64_t                 lease_seq;
+    uint64_t                 mpo_frames;
+    uint64_t                 composed_frames;
+    uint64_t                 revoke_count;
+    int                      last_err;
+} kira_plane_lease_t;
+
+void kira_plane_lease_init(kira_plane_lease_t *lease,
+                           uint32_t plane_id,
+                           uint32_t crtc_id);
+int  kira_plane_lease_acquire_mpo(kira_plane_lease_t *lease,
+                                  const kira_drma_ctx_t *ctx,
+                                  uint32_t fb_id);
+int  kira_plane_lease_fallback_composed(kira_plane_lease_t *lease);
+int  kira_plane_lease_revoke(kira_plane_lease_t *lease, int err_code);
+kira_plane_lease_state_t kira_plane_lease_get_state(const kira_plane_lease_t *lease);
+
+void kira_plane_lease_init(kira_plane_lease_t *lease,
+                           uint32_t plane_id,
+                           uint32_t crtc_id) {
+    if (!lease) {
+        return;
+    }
+    memset(lease, 0, sizeof(*lease));
+    lease->plane_id = plane_id;
+    lease->crtc_id = crtc_id;
+    lease->state = KIRA_PLANE_LEASE_COMPOSED;
+    lease->last_err = KIRA_DRMA_OK;
+}
+
+static int plane_lease_fail_revoke(kira_plane_lease_t *lease, int err_code) {
+    if (lease) {
+        lease->fb_id = 0u;
+        lease->state = KIRA_PLANE_LEASE_REVOKED;
+        lease->lease_seq++;
+        lease->revoke_count++;
+        lease->last_err = err_code;
+    }
+    return err_code;
+}
+
+int kira_plane_lease_acquire_mpo(kira_plane_lease_t *lease,
+                                 const kira_drma_ctx_t *ctx,
+                                 uint32_t fb_id) {
+    if (!lease || !ctx || lease->plane_id == 0u ||
+        lease->crtc_id == 0u || fb_id == 0u) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_INVALID_ARG);
+    }
+
+    int p_idx = find_plane_index(ctx, lease->plane_id);
+    if (p_idx < 0) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_NOT_FOUND);
+    }
+
+    int c_idx = find_crtc_index(ctx, lease->crtc_id);
+    if (c_idx < 0) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_NOT_FOUND);
+    }
+
+    const kira_drma_crtc_t *crtc = &ctx->crtcs[c_idx];
+    if (!crtc->active || crtc->mode.hdisplay == 0u || crtc->mode.vdisplay == 0u) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_INACTIVE_CRTC);
+    }
+
+    const kira_drma_plane_t *plane = &ctx->planes[p_idx];
+    if ((plane->possible_crtcs & (1u << (uint32_t)c_idx)) == 0u) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_INCOMPAT_CRTC);
+    }
+
+    if (plane->privacy_reserved) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_BUSY);
+    }
+
+    if (ctx->fb_count > 0u && find_fb_index(ctx, fb_id) < 0) {
+        return plane_lease_fail_revoke(lease, KIRA_DRMA_ERR_NOT_FOUND);
+    }
+
+    lease->fb_id = fb_id;
+    lease->state = KIRA_PLANE_LEASE_MPO;
+    lease->lease_seq++;
+    lease->mpo_frames++;
+    lease->last_err = KIRA_DRMA_OK;
+    return KIRA_DRMA_OK;
+}
+
+int kira_plane_lease_fallback_composed(kira_plane_lease_t *lease) {
+    if (!lease) {
+        return KIRA_DRMA_ERR_INVALID_ARG;
+    }
+    lease->fb_id = 0u;
+    lease->state = KIRA_PLANE_LEASE_COMPOSED;
+    lease->lease_seq++;
+    lease->composed_frames++;
+    lease->last_err = KIRA_DRMA_OK;
+    return KIRA_DRMA_OK;
+}
+
+int kira_plane_lease_revoke(kira_plane_lease_t *lease, int err_code) {
+    if (!lease) {
+        return KIRA_DRMA_ERR_INVALID_ARG;
+    }
+    (void)plane_lease_fail_revoke(lease, err_code);
+    return KIRA_DRMA_OK;
+}
+
+kira_plane_lease_state_t kira_plane_lease_get_state(const kira_plane_lease_t *lease) {
+    return lease ? lease->state : KIRA_PLANE_LEASE_REVOKED;
+}
+
+/* Bounded VRR frame-pacing residency window tracker */
+#define KIRA_VRR_RESIDENCY_WINDOW 64u
+
+typedef struct {
+    uint64_t frame_seq;
+    uint32_t frame_time_us;
+    uint32_t target_time_us;
+    bool     in_vrr_window;
+    bool     mpo_active;
+} kira_vrr_residency_sample_t;
+
+typedef struct {
+    kira_vrr_residency_sample_t samples[KIRA_VRR_RESIDENCY_WINDOW];
+    size_t                      head;
+    size_t                      count;
+    uint32_t                    min_interval_us;
+    uint32_t                    max_interval_us;
+    uint64_t                    total_frames;
+    uint64_t                    in_window_frames;
+    uint64_t                    mpo_residency_frames;
+} kira_vrr_residency_ring_t;
+
+typedef struct {
+    size_t   window_count;
+    uint32_t avg_frame_time_us;
+    uint32_t in_window_bps;
+    uint32_t mpo_residency_bps;
+} kira_vrr_residency_stats_t;
+
+int kira_vrr_residency_init(kira_vrr_residency_ring_t *ring,
+                            uint32_t min_interval_us,
+                            uint32_t max_interval_us);
+int kira_vrr_residency_record(kira_vrr_residency_ring_t *ring,
+                              uint64_t frame_seq,
+                              uint32_t frame_time_us,
+                              uint32_t target_time_us,
+                              bool mpo_active);
+int kira_vrr_residency_query(const kira_vrr_residency_ring_t *ring,
+                             kira_vrr_residency_stats_t *out_stats);
+
+int kira_vrr_residency_init(kira_vrr_residency_ring_t *ring,
+                            uint32_t min_interval_us,
+                            uint32_t max_interval_us) {
+    if (!ring || min_interval_us == 0u || max_interval_us < min_interval_us) {
+        return KIRA_DRMA_ERR_INVALID_ARG;
+    }
+    memset(ring, 0, sizeof(*ring));
+    ring->min_interval_us = min_interval_us;
+    ring->max_interval_us = max_interval_us;
+    return KIRA_DRMA_OK;
+}
+
+int kira_vrr_residency_record(kira_vrr_residency_ring_t *ring,
+                              uint64_t frame_seq,
+                              uint32_t frame_time_us,
+                              uint32_t target_time_us,
+                              bool mpo_active) {
+    if (!ring || ring->min_interval_us == 0u ||
+        ring->max_interval_us < ring->min_interval_us) {
+        return KIRA_DRMA_ERR_INVALID_ARG;
+    }
+
+    bool in_window = (frame_time_us >= ring->min_interval_us &&
+                      frame_time_us <= ring->max_interval_us);
+
+    kira_vrr_residency_sample_t *slot = &ring->samples[ring->head];
+    slot->frame_seq = frame_seq;
+    slot->frame_time_us = frame_time_us;
+    slot->target_time_us = target_time_us;
+    slot->in_vrr_window = in_window;
+    slot->mpo_active = mpo_active;
+
+    ring->head = (ring->head + 1u) % KIRA_VRR_RESIDENCY_WINDOW;
+    if (ring->count < KIRA_VRR_RESIDENCY_WINDOW) {
+        ring->count++;
+    }
+
+    ring->total_frames++;
+    if (in_window) {
+        ring->in_window_frames++;
+    }
+    if (mpo_active) {
+        ring->mpo_residency_frames++;
+    }
+    return KIRA_DRMA_OK;
+}
+
+int kira_vrr_residency_query(const kira_vrr_residency_ring_t *ring,
+                             kira_vrr_residency_stats_t *out_stats) {
+    if (!ring || !out_stats) {
+        return KIRA_DRMA_ERR_INVALID_ARG;
+    }
+    memset(out_stats, 0, sizeof(*out_stats));
+    out_stats->window_count = ring->count;
+    if (ring->count == 0u) {
+        return KIRA_DRMA_OK;
+    }
+
+    uint64_t sum_us = 0u;
+    uint64_t in_win_cnt = 0u;
+    uint64_t mpo_cnt = 0u;
+
+    for (size_t i = 0u; i < ring->count; ++i) {
+        sum_us += (uint64_t)ring->samples[i].frame_time_us;
+        if (ring->samples[i].in_vrr_window) {
+            in_win_cnt++;
+        }
+        if (ring->samples[i].mpo_active) {
+            mpo_cnt++;
+        }
+    }
+
+    out_stats->avg_frame_time_us = (uint32_t)(sum_us / (uint64_t)ring->count);
+    out_stats->in_window_bps = (uint32_t)((in_win_cnt * 10000u) / (uint64_t)ring->count);
+    out_stats->mpo_residency_bps = (uint32_t)((mpo_cnt * 10000u) / (uint64_t)ring->count);
+    return KIRA_DRMA_OK;
+}

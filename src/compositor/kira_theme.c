@@ -95,10 +95,10 @@ static const kira_accent_def_t g_accents[KIRA_ACCENT_COUNT] = {
             .text_on_accent   = KIRA_ARGB(0xFF, 0x02, 0x06, 0x17)
         },
         .light = {
-            .accent_primary   = KIRA_ARGB(0xFF, 0xB4, 0x53, 0x09),
+            .accent_primary   = KIRA_ARGB(0xFF, 0xA3, 0x4B, 0x08),
             .accent_secondary = KIRA_ARGB(0xFF, 0xC2, 0x41, 0x0C),
             .accent_hover     = KIRA_ARGB(0xFF, 0x92, 0x40, 0x0E),
-            .border_focused   = KIRA_ARGB(0xCC, 0xB4, 0x53, 0x09),
+            .border_focused   = KIRA_ARGB(0xCC, 0xA3, 0x4B, 0x08),
             .text_on_accent   = KIRA_ARGB(0xFF, 0xFF, 0xFF, 0xFF)
         }
     },
@@ -153,13 +153,13 @@ static const kira_theme_t g_themes[KIRA_THEME_COUNT] = {
 
         /* Specular glass borders */
         .border_subtle    = KIRA_ARGB(0x30, 0xFF, 0xFF, 0xFF),
-        .border_focused   = KIRA_ARGB(0xCC, 0x7C, 0x5C, 0xFF),
+        .border_focused   = KIRA_ARGB(0xCC, 0x94, 0x7A, 0xFF),
         .border_divider   = KIRA_ARGB(0x24, 0xCB, 0xD5, 0xE1),
 
-        /* Aurora violet-cyan accents */
-        .accent_primary   = KIRA_ARGB(0xFF, 0x7C, 0x5C, 0xFF),
+        /* Aurora violet-cyan accents (WCAG >= 4.50:1 on all dark surfaces) */
+        .accent_primary   = KIRA_ARGB(0xFF, 0x94, 0x7A, 0xFF),
         .accent_secondary = KIRA_ARGB(0xFF, 0x38, 0xBD, 0xF8),
-        .accent_hover     = KIRA_ARGB(0xFF, 0x94, 0x7A, 0xFF),
+        .accent_hover     = KIRA_ARGB(0xFF, 0xAC, 0x96, 0xFF),
         .accent_success   = KIRA_ARGB(0xFF, 0x34, 0xD3, 0x99),
         .accent_warning   = KIRA_ARGB(0xFF, 0xFB, 0xBF, 0x24),
         .accent_danger    = KIRA_ARGB(0xFF, 0xF8, 0x71, 0x71),
@@ -168,7 +168,7 @@ static const kira_theme_t g_themes[KIRA_THEME_COUNT] = {
         .text_primary     = KIRA_ARGB(0xFF, 0xF8, 0xFA, 0xFC),
         .text_secondary   = KIRA_ARGB(0xFF, 0xCB, 0xD5, 0xE1),
         .text_muted       = KIRA_ARGB(0xFF, 0x94, 0xA3, 0xB8),
-        .text_on_accent   = KIRA_ARGB(0xFF, 0xFF, 0xFF, 0xFF),
+        .text_on_accent   = KIRA_ARGB(0xFF, 0x02, 0x06, 0x17),
 
         /* Material & layout metrics */
         .blur_radius_px   = 24,
@@ -196,18 +196,18 @@ static const kira_theme_t g_themes[KIRA_THEME_COUNT] = {
         .border_focused   = KIRA_ARGB(0xCC, 0x5B, 0x3D, 0xF5),
         .border_divider   = KIRA_ARGB(0x1F, 0x1E, 0x29, 0x3B),
 
-        /* Vivid daylight aurora accents */
+        /* Vivid daylight aurora accents (WCAG >= 4.50:1 on all light surfaces) */
         .accent_primary   = KIRA_ARGB(0xFF, 0x5B, 0x3D, 0xF5),
-        .accent_secondary = KIRA_ARGB(0xFF, 0x02, 0x84, 0xC7),
+        .accent_secondary = KIRA_ARGB(0xFF, 0x03, 0x69, 0xA1),
         .accent_hover     = KIRA_ARGB(0xFF, 0x4C, 0x2F, 0xE0),
-        .accent_success   = KIRA_ARGB(0xFF, 0x05, 0x96, 0x69),
-        .accent_warning   = KIRA_ARGB(0xFF, 0xD9, 0x77, 0x06),
-        .accent_danger    = KIRA_ARGB(0xFF, 0xDC, 0x26, 0x26),
+        .accent_success   = KIRA_ARGB(0xFF, 0x04, 0x78, 0x57),
+        .accent_warning   = KIRA_ARGB(0xFF, 0xA3, 0x4B, 0x08),
+        .accent_danger    = KIRA_ARGB(0xFF, 0xC8, 0x1E, 0x1E),
 
         /* Deep ink typography */
         .text_primary     = KIRA_ARGB(0xFF, 0x0F, 0x17, 0x2A),
         .text_secondary   = KIRA_ARGB(0xFF, 0x33, 0x41, 0x55),
-        .text_muted       = KIRA_ARGB(0xFF, 0x64, 0x74, 0x8B),
+        .text_muted       = KIRA_ARGB(0xFF, 0x47, 0x55, 0x69),
         .text_on_accent   = KIRA_ARGB(0xFF, 0xFF, 0xFF, 0xFF),
 
         /* Material & layout metrics */

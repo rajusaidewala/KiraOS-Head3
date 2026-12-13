@@ -101,12 +101,21 @@ struct kira_drm_mode_map_dumb {
     uint64_t offset;
 };
 
+struct kira_drm_mode_get_encoder {
+    uint32_t encoder_id;
+    uint32_t encoder_type;
+    uint32_t crtc_id;
+    uint32_t possible_crtcs;
+    uint32_t possible_clones;
+};
+
 struct kira_drm_mode_destroy_dumb {
     uint32_t handle;
 };
 
 #define KIRA_DRM_IOCTL_MODE_GETRESOURCES KIRA_DRM_IOWR(0xA0, struct kira_drm_mode_card_res)
 #define KIRA_DRM_IOCTL_MODE_SETCRTC      KIRA_DRM_IOWR(0xA2, struct kira_drm_mode_crtc)
+#define KIRA_DRM_IOCTL_MODE_GETENCODER   KIRA_DRM_IOWR(0xA6, struct kira_drm_mode_get_encoder)
 #define KIRA_DRM_IOCTL_MODE_GETCONNECTOR KIRA_DRM_IOWR(0xA7, struct kira_drm_mode_get_connector)
 #define KIRA_DRM_IOCTL_MODE_ADDFB        KIRA_DRM_IOWR(0xAE, struct kira_drm_mode_fb_cmd)
 #define KIRA_DRM_IOCTL_MODE_RMFB         KIRA_DRM_IOWR(0xAF, uint32_t)
@@ -169,6 +178,7 @@ static int kira_drm_probe_connector(int fd,
     struct kira_drm_mode_modeinfo chosen_mode;
     memset(&chosen_mode, 0, sizeof(chosen_mode));
     uint32_t chosen_conn = 0;
+    uint32_t chosen_enc = 0;
     bool active_enc = false;
 
     for (uint32_t i = 0; i < res.count_connectors; i++) {
@@ -179,23 +189,29 @@ static int kira_drm_probe_connector(int fd,
         if (conn.connection != 1 /* DRM_MODE_CONNECTED */ || conn.count_modes == 0) continue;
 
         struct kira_drm_mode_modeinfo modes[32];
+        uint32_t encoders[8];
         uint32_t nmodes = (conn.count_modes > 32) ? 32 : conn.count_modes;
+        uint32_t nencs = (conn.count_encoders > 8) ? 8 : conn.count_encoders;
         memset(modes, 0, sizeof(modes));
+        memset(encoders, 0, sizeof(encoders));
         conn.modes_ptr       = (uint64_t)(uintptr_t)modes;
         conn.count_modes     = nmodes;
         conn.props_ptr       = 0; conn.prop_values_ptr = 0; conn.count_props = 0;
-        conn.encoders_ptr    = 0; conn.count_encoders  = 0;
+        conn.encoders_ptr    = (nencs > 0) ? (uint64_t)(uintptr_t)encoders : 0ULL;
+        conn.count_encoders  = nencs;
         if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETCONNECTOR, &conn) == 0 &&
             nmodes > 0 && modes[0].hdisplay > 0 && modes[0].vdisplay > 0) {
             if (conn.encoder_id != 0) {
                 chosen_mode = modes[0];
                 chosen_conn = conns[i];
+                chosen_enc  = conn.encoder_id;
                 active_enc = true;
                 break;
             }
             if (chosen_conn == 0) {
                 chosen_mode = modes[0];
                 chosen_conn = conns[i];
+                if (nencs > 0) chosen_enc = encoders[0];
             }
         }
     }
@@ -204,8 +220,27 @@ static int kira_drm_probe_connector(int fd,
         return -4;
     }
 
+    uint32_t resolved_crtc = crtcs[0];
+    if (chosen_enc != 0) {
+        struct kira_drm_mode_get_encoder enc;
+        memset(&enc, 0, sizeof(enc));
+        enc.encoder_id = chosen_enc;
+        if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETENCODER, &enc) == 0) {
+            if (enc.crtc_id != 0) {
+                resolved_crtc = enc.crtc_id;
+            } else if (enc.possible_crtcs != 0) {
+                for (uint32_t c = 0; c < res.count_crtcs; c++) {
+                    if ((enc.possible_crtcs & (1U << c)) != 0U) {
+                        resolved_crtc = crtcs[c];
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     *out_conn = chosen_conn;
-    *out_crtc = crtcs[0];
+    *out_crtc = resolved_crtc;
     *out_mode = chosen_mode;
     if (out_active_enc) *out_active_enc = active_enc;
     return 0;
@@ -317,6 +352,11 @@ int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
     creq.bpp    = 32;
     if (ioctl(fd, KIRA_DRM_IOCTL_MODE_CREATE_DUMB, &creq) != 0) {
         close(fd);
+        return -5;
+    }
+    if (creq.size == 0 || creq.pitch < creq.width * 4U ||
+        creq.size < (uint64_t)creq.pitch * (uint64_t)creq.height) {
+        kira_drm_cleanup_resources(fd, NULL, 0, 0, creq.handle);
         return -5;
     }
 

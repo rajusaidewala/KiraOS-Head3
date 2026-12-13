@@ -185,9 +185,9 @@
 
   /* --- Text & Ink Hierarchy --- */
   --text-primary: rgba(255, 255, 255, 0.96);
-  --text-secondary: rgba(235, 240, 252, 0.68);
-  --text-tertiary: rgba(208, 216, 236, 0.46);
-  --text-muted: rgba(186, 194, 216, 0.34);
+  --text-secondary: rgba(235, 240, 252, 0.84);
+  --text-tertiary: rgba(216, 224, 242, 0.68);
+  --text-muted: rgba(203, 213, 232, 0.60);
   --text-inverse: #0b0c10;
 
   /* --- Semantic Status Colors (Calm Apple / Pixel Tones) --- */
@@ -560,9 +560,9 @@
 
   /* Deep Slate Ink Hierarchy (WCAG >= 4.5:1 on white-lift glass) */
   --text-primary: #14161c;
-  --text-secondary: rgba(20, 22, 28, 0.74);
-  --text-tertiary: rgba(20, 22, 28, 0.56);
-  --text-muted: rgba(20, 22, 28, 0.42);
+  --text-secondary: rgba(20, 22, 28, 0.82);
+  --text-tertiary: rgba(20, 22, 28, 0.68);
+  --text-muted: rgba(20, 22, 28, 0.60);
   --text-inverse: #ffffff;
 
   /* Calibrated Daylight Semantic & Accent Tones */
@@ -1818,10 +1818,22 @@ samp {
 
 :root[data-theme="light"],
 :root[data-theme="daylight"] {
-  --di-bg: rgba(15, 18, 28, 0.92);
-  --di-bg-expanded: rgba(12, 15, 24, 0.96);
-  --di-fg: #f8fafc;
-  --di-fg-muted: #cbd5e1;
+  --di-bg: rgba(255, 255, 255, 0.88);
+  --di-bg-expanded: rgba(255, 255, 255, 0.96);
+  --di-border: rgba(15, 23, 42, 0.16);
+  --di-fg: #0f172a;
+  --di-fg-muted: #334155;
+  --di-mic-live: #be123c;
+  --di-mic-glow: rgba(190, 18, 60, 0.28);
+  --kira-island-bg: rgba(255, 255, 255, 0.88);
+  --kira-island-bg-expanded: rgba(255, 255, 255, 0.96);
+  --kira-island-border: rgba(15, 23, 42, 0.16);
+  --kira-island-fg: #0f172a;
+  --kira-island-sub-fg: #334155;
+  --kira-island-live-dot: #059669;
+  --kira-island-privacy-mic: #c2410c;
+  --kira-island-privacy-cam: #047857;
+  --kira-island-privacy-alert: #be123c;
 
   --stage-card-bg: rgba(255, 255, 255, 0.78);
   --stage-card-bg-hover: rgba(255, 255, 255, 0.90);
@@ -2174,6 +2186,9 @@ samp {
   --kira-a2ui-diff-bg: #000000;
   --di-bg: #000000;
   --di-bg-expanded: #050608;
+  --kira-island-bg: #000000;
+  --kira-island-bg-expanded: #050608;
+  --kira-island-border: rgba(255, 255, 255, 0.18);
 }
 
 /* Eco-2G Low-RAM Zero-Blur Mode (Instant 60 FPS on 2 GB RAM) */

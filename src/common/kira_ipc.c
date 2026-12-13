@@ -1318,3 +1318,56 @@ out:
     (void)unlink(sp); (void)unlink(sym);
     return rc;
 }
+
+/* ============================================================================
+ * Epoch-stamped ALPC/VTL capability-sealed IPC ring header validation
+ * ============================================================================ */
+#define KIRA_ALPC_VTL_MAGIC               0x4B56544Cu /* "KVTL" */
+#define KIRA_ALPC_VTL_MAX_PAYLOAD         65536u
+#define KIRA_ALPC_VTL_FLAG_SEALED         (1u << 0)
+#define KIRA_ALPC_VTL_FLAG_NOTIFY         (1u << 1)
+#define KIRA_ALPC_VTL_FLAG_CAP_PORT       (1u << 2)
+#define KIRA_ALPC_VTL_VALID_FLAGS_MASK    (KIRA_ALPC_VTL_FLAG_SEALED | \
+                                           KIRA_ALPC_VTL_FLAG_NOTIFY | \
+                                           KIRA_ALPC_VTL_FLAG_CAP_PORT)
+#define KIRA_ALPC_VTL_RESERVED_FLAGS_MASK (~KIRA_ALPC_VTL_VALID_FLAGS_MASK)
+
+typedef struct {
+    uint32_t magic;
+    uint32_t flags;
+    uint64_t epoch;
+    uint64_t seq;
+    uint32_t payload_len;
+    uint32_t reserved;
+} kira_alpc_vtl_hdr_t;
+
+int kira_alpc_vtl_validate(const kira_alpc_vtl_hdr_t *hdr,
+                           uint64_t min_epoch,
+                           uint64_t min_seq) {
+    if (!hdr) {
+        errno = EINVAL;
+        return -EINVAL;
+    }
+    if (hdr->magic != KIRA_ALPC_VTL_MAGIC) {
+        errno = EBADMSG;
+        return -EBADMSG;
+    }
+    if ((hdr->flags & KIRA_ALPC_VTL_RESERVED_FLAGS_MASK) != 0u ||
+        hdr->reserved != 0u) {
+        errno = EINVAL;
+        return -EINVAL;
+    }
+    if (hdr->epoch == 0u || hdr->epoch < min_epoch) {
+        errno = ESTALE;
+        return -ESTALE;
+    }
+    if (hdr->seq < min_seq) {
+        errno = ESTALE;
+        return -ESTALE;
+    }
+    if (hdr->payload_len > KIRA_ALPC_VTL_MAX_PAYLOAD) {
+        errno = EMSGSIZE;
+        return -EMSGSIZE;
+    }
+    return 0;
+}

@@ -147,7 +147,7 @@ int kira_aishell_redact_and_classify(const kira_cmime_offer_t *offer, bool secur
 }
 
 static int validate_rel_name(const char *rel_name) {
-    if (!rel_name || rel_name[0] == '\0' || strlen(rel_name) >= 128U) return -EINVAL;
+    if (!rel_name || rel_name[0] == '\0' || strnlen(rel_name, 128U) >= 128U) return -EINVAL;
     if (strcmp(rel_name, ".") == 0 || strcmp(rel_name, "..") == 0 ||
         strchr(rel_name, '/') || strchr(rel_name, '\\') || strstr(rel_name, "..")) return -EINVAL;
     static const char *const k_deny[] = {
@@ -243,11 +243,18 @@ static int write_all_fsync(int dirfd, const char *name, const char *data, size_t
 int kira_aishell_apply_diff_with_wal(const uint8_t k_comp_ai[32], const kira_diff_preview_t *prev,
                                      uint64_t expected_epoch, uint64_t now_ns) {
     if (!k_comp_ai || !prev || prev->parent_dirfd < 0 ||
-        prev->diff_len >= KIRA_AISHELL_DIFF_CAP_BYTES) return -EINVAL;
+        prev->diff_len >= KIRA_AISHELL_DIFF_CAP_BYTES ||
+        prev->unified_diff[prev->diff_len] != '\0') return -EINVAL;
     int rc = validate_rel_name(prev->rel_name);
     if (rc < 0) return rc;
     if ((rc = kira_intent_gate_verify(k_comp_ai, &prev->approval, expected_epoch, now_ns)) != 0)
         return rc;
+    if (kira_ct_memcmp(prev->approval.capsule_sha256, prev->base_sha256, 32U) != 0)
+        return -EACCES;
+    uint8_t diff_sha[32];
+    kira_sha256((const uint8_t *)prev->unified_diff, prev->diff_len, diff_sha);
+    if (kira_ct_memcmp(diff_sha, prev->approval.args_sha256, 32U) != 0)
+        return -EACCES;
     uint8_t cur_sha[32];
     if ((rc = hash_dirfd_file(prev->parent_dirfd, prev->rel_name, cur_sha)) < 0) return rc;
     if (kira_ct_memcmp(cur_sha, prev->base_sha256, 32U) != 0) return -ESTALE;

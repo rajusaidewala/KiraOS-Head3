@@ -18,6 +18,185 @@ static void notify_copy_str(char *dst, size_t dst_size, const char *src) {
     dst[i] = '\0';
 }
 
+static bool notify_is_word_char(char c) {
+    return (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') ||
+           c == '_';
+}
+
+static bool notify_is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+static bool notify_is_token_char(char c) {
+    return notify_is_word_char(c) || c == '-' || c == '.';
+}
+
+static char notify_tolower(char c) {
+    if (c >= 'A' && c <= 'Z') {
+        return (char)(c - 'A' + 'a');
+    }
+    return c;
+}
+
+static bool notify_match_ci(const char *s, const char *lit, size_t *out_len) {
+    size_t i = 0U;
+    while (lit[i] != '\0') {
+        if (s[i] == '\0' || notify_tolower(s[i]) != lit[i]) {
+            return false;
+        }
+        i++;
+    }
+    *out_len = i;
+    return true;
+}
+
+static bool notify_match_cs(const char *s, const char *lit, size_t *out_len) {
+    size_t i = 0U;
+    while (lit[i] != '\0') {
+        if (s[i] != lit[i]) {
+            return false;
+        }
+        i++;
+    }
+    *out_len = i;
+    return true;
+}
+
+static void notify_redact_secrets(char *buf, size_t buf_size) {
+    if (buf == NULL || buf_size <= 1U) {
+        return;
+    }
+
+    static const char *const kv_keys[] = {
+        "password", "passwd", "passphrase", "secret", "token",
+        "api_key", "apikey", "auth_token", "access_token",
+        "refresh_token", "private_key", "otp", "pin", "cvv"
+    };
+    static const char *const tok_prefixes[] = {
+        "github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
+        "sk_live_", "sk_test_", "pk_live_", "sk-",
+        "AKIA", "xoxb-", "xoxp-", "AIza", "eyJ"
+    };
+
+    char tmp[KIRA_NOTIFY_BODY_MAX];
+    size_t cap = (buf_size < sizeof(tmp)) ? buf_size : sizeof(tmp);
+    size_t i = 0U;
+    size_t o = 0U;
+
+    while (buf[i] != '\0' && o + 1U < cap) {
+        bool at_boundary = (i == 0U) || !notify_is_word_char(buf[i - 1U]);
+
+        if (at_boundary) {
+            /* 1. Key-value secrets: <key>[space]*[=:][space]*<value> */
+            bool matched_kv = false;
+            for (size_t k = 0U; k < sizeof(kv_keys) / sizeof(kv_keys[0]); k++) {
+                size_t klen = 0U;
+                if (notify_match_ci(&buf[i], kv_keys[k], &klen) &&
+                    !notify_is_word_char(buf[i + klen])) {
+                    size_t p = i + klen;
+                    while (buf[p] == ' ' || buf[p] == '\t') {
+                        p++;
+                    }
+                    if (buf[p] == '=' || buf[p] == ':') {
+                        p++;
+                        while (buf[p] == ' ' || buf[p] == '\t') {
+                            p++;
+                        }
+                        if (buf[p] != '\0' && !notify_is_space(buf[p])) {
+                            /* Copy key + separator + spaces */
+                            while (i < p && o + 1U < cap) {
+                                tmp[o++] = buf[i++];
+                            }
+                            /* Consume secret value */
+                            if (buf[i] == '"' || buf[i] == '\'') {
+                                char q = buf[i++];
+                                while (buf[i] != '\0' && buf[i] != q) {
+                                    i++;
+                                }
+                                if (buf[i] == q) {
+                                    i++;
+                                }
+                            } else {
+                                while (buf[i] != '\0' && !notify_is_space(buf[i]) &&
+                                       buf[i] != ',' && buf[i] != ';' && buf[i] != '&' &&
+                                       buf[i] != '"' && buf[i] != '\'') {
+                                    i++;
+                                }
+                            }
+                            for (size_t r = 0U; r < 3U && o + 1U < cap; r++) {
+                                tmp[o++] = '*';
+                            }
+                            matched_kv = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (matched_kv) {
+                continue;
+            }
+
+            /* 2. Bearer / Basic auth tokens */
+            size_t slen = 0U;
+            if ((notify_match_ci(&buf[i], "bearer", &slen) ||
+                 notify_match_ci(&buf[i], "basic", &slen)) &&
+                (buf[i + slen] == ' ' || buf[i + slen] == '\t')) {
+                size_t p = i + slen;
+                while (buf[p] == ' ' || buf[p] == '\t') {
+                    p++;
+                }
+                size_t tlen = 0U;
+                while (notify_is_token_char(buf[p + tlen]) ||
+                       buf[p + tlen] == '+' || buf[p + tlen] == '/' ||
+                       buf[p + tlen] == '=') {
+                    tlen++;
+                }
+                if (tlen >= 4U) {
+                    while (i < p && o + 1U < cap) {
+                        tmp[o++] = buf[i++];
+                    }
+                    i = p + tlen;
+                    for (size_t r = 0U; r < 3U && o + 1U < cap; r++) {
+                        tmp[o++] = '*';
+                    }
+                    continue;
+                }
+            }
+
+            /* 3. Known credential prefixes */
+            bool matched_tok = false;
+            for (size_t t = 0U; t < sizeof(tok_prefixes) / sizeof(tok_prefixes[0]); t++) {
+                size_t plen = 0U;
+                if (notify_match_cs(&buf[i], tok_prefixes[t], &plen)) {
+                    size_t p = i + plen;
+                    size_t tail = 0U;
+                    while (notify_is_token_char(buf[p + tail])) {
+                        tail++;
+                    }
+                    if (tail >= 6U) {
+                        i = p + tail;
+                        for (size_t r = 0U; r < 3U && o + 1U < cap; r++) {
+                            tmp[o++] = '*';
+                        }
+                        matched_tok = true;
+                        break;
+                    }
+                }
+            }
+            if (matched_tok) {
+                continue;
+            }
+        }
+
+        tmp[o++] = buf[i++];
+    }
+
+    tmp[o] = '\0';
+    notify_copy_str(buf, buf_size, tmp);
+}
+
 static bool notify_prio_valid(kira_notify_prio_t prio) {
     return prio == KIRA_NOTIFY_PRIO_LOW ||
            prio == KIRA_NOTIFY_PRIO_NORMAL ||
@@ -229,6 +408,8 @@ uint32_t kira_notify_post(kira_notify_center_t *nc,
     notify_copy_str(slot->app, sizeof(slot->app), (app != NULL) ? app : "system");
     notify_copy_str(slot->title, sizeof(slot->title), (title != NULL) ? title : "");
     notify_copy_str(slot->body, sizeof(slot->body), (body != NULL) ? body : "");
+    notify_redact_secrets(slot->title, sizeof(slot->title));
+    notify_redact_secrets(slot->body, sizeof(slot->body));
     slot->prio = prio;
     slot->created_ms = now_ms;
     slot->ttl_ms = ttl_ms;

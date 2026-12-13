@@ -6,6 +6,125 @@
 /* Castagnoli reflected CRC-32C polynomial */
 #define KIRA_ARK_CRC32C_POLY 0x82F63B78U
 
+/* Deadline-aware scanout pacing bounds */
+#define KIRA_PACE_MIN_VBLANK_NS     1000000ULL   /* 1 ms (1000 Hz cap) */
+#define KIRA_PACE_MAX_VBLANK_NS     100000000ULL /* 100 ms (10 Hz floor) */
+#define KIRA_PACE_DEFAULT_VBLANK_NS 16666667ULL  /* ~60 Hz */
+#define KIRA_PACE_MIN_MARGIN_NS     250000ULL    /* 0.25 ms floor */
+#define KIRA_PACE_BACKOFF_STEP_NS   250000ULL    /* 0.25 ms late backoff */
+#define KIRA_PACE_RECOVER_STEP_NS   100000ULL    /* 0.10 ms on-time trim */
+#define KIRA_PACE_RECOVER_STREAK    8U
+
+typedef struct {
+    uint64_t target_present_ns;
+    uint64_t vblank_period_ns;
+    uint64_t commit_margin_ns;
+    uint32_t late_frames;
+    uint32_t on_time_streak;
+} kira_pace_arbiter_t;
+
+static uint64_t kira_pace_clamp_u64(uint64_t val, uint64_t lo, uint64_t hi) {
+    if (val < lo) {
+        return lo;
+    }
+    if (val > hi) {
+        return hi;
+    }
+    return val;
+}
+
+static int kira_pace_arbiter_init(kira_pace_arbiter_t *arb,
+                                  uint64_t vblank_period_ns,
+                                  uint64_t initial_present_ns,
+                                  uint64_t initial_margin_ns) {
+    if (arb == NULL) {
+        return -EINVAL;
+    }
+
+    uint64_t clamped_vblank = (vblank_period_ns == 0ULL)
+        ? KIRA_PACE_DEFAULT_VBLANK_NS
+        : kira_pace_clamp_u64(vblank_period_ns,
+                              KIRA_PACE_MIN_VBLANK_NS,
+                              KIRA_PACE_MAX_VBLANK_NS);
+    uint64_t max_margin = clamped_vblank / 2ULL;
+    if (max_margin < KIRA_PACE_MIN_MARGIN_NS) {
+        max_margin = KIRA_PACE_MIN_MARGIN_NS;
+    }
+
+    arb->vblank_period_ns = clamped_vblank;
+    arb->target_present_ns = initial_present_ns;
+    arb->commit_margin_ns = kira_pace_clamp_u64(initial_margin_ns,
+                                                KIRA_PACE_MIN_MARGIN_NS,
+                                                max_margin);
+    arb->late_frames = 0U;
+    arb->on_time_streak = 0U;
+    return 0;
+}
+
+static uint64_t kira_pace_arbiter_commit_deadline(const kira_pace_arbiter_t *arb) {
+    if (arb == NULL || arb->target_present_ns <= arb->commit_margin_ns) {
+        return 0ULL;
+    }
+    return arb->target_present_ns - arb->commit_margin_ns;
+}
+
+static int kira_pace_arbiter_step(kira_pace_arbiter_t *arb,
+                                  uint64_t now_ns,
+                                  uint64_t actual_present_ns) {
+    if (arb == NULL || arb->vblank_period_ns == 0ULL) {
+        return -EINVAL;
+    }
+
+    uint64_t vblank = kira_pace_clamp_u64(arb->vblank_period_ns,
+                                          KIRA_PACE_MIN_VBLANK_NS,
+                                          KIRA_PACE_MAX_VBLANK_NS);
+    uint64_t max_margin = vblank / 2ULL;
+    if (max_margin < KIRA_PACE_MIN_MARGIN_NS) {
+        max_margin = KIRA_PACE_MIN_MARGIN_NS;
+    }
+
+    bool late = (actual_present_ns > arb->target_present_ns) ||
+                (actual_present_ns == 0ULL && now_ns > arb->target_present_ns);
+    if (late) {
+        if (arb->late_frames < UINT32_MAX) {
+            arb->late_frames++;
+        }
+        arb->on_time_streak = 0U;
+        uint64_t next_margin = (arb->commit_margin_ns <= max_margin - KIRA_PACE_BACKOFF_STEP_NS)
+            ? (arb->commit_margin_ns + KIRA_PACE_BACKOFF_STEP_NS)
+            : max_margin;
+        arb->commit_margin_ns = kira_pace_clamp_u64(next_margin,
+                                                    KIRA_PACE_MIN_MARGIN_NS,
+                                                    max_margin);
+    } else {
+        if (arb->on_time_streak < UINT32_MAX) {
+            arb->on_time_streak++;
+        }
+        if (arb->on_time_streak >= KIRA_PACE_RECOVER_STREAK) {
+            uint64_t next_margin = (arb->commit_margin_ns >= KIRA_PACE_MIN_MARGIN_NS + KIRA_PACE_RECOVER_STEP_NS)
+                ? (arb->commit_margin_ns - KIRA_PACE_RECOVER_STEP_NS)
+                : KIRA_PACE_MIN_MARGIN_NS;
+            arb->commit_margin_ns = kira_pace_clamp_u64(next_margin,
+                                                        KIRA_PACE_MIN_MARGIN_NS,
+                                                        max_margin);
+            arb->on_time_streak = 0U;
+        }
+    }
+
+    uint64_t anchor = (actual_present_ns > now_ns) ? actual_present_ns : now_ns;
+    if (arb->target_present_ns <= anchor) {
+        uint64_t delta = anchor - arb->target_present_ns;
+        uint64_t steps = (delta / vblank) + 1ULL;
+        if (steps <= (UINT64_MAX - arb->target_present_ns) / vblank) {
+            arb->target_present_ns += steps * vblank;
+        } else {
+            arb->target_present_ns = UINT64_MAX;
+        }
+    }
+
+    return late ? 1 : 0;
+}
+
 uint64_t kira_ark_crc32c(const void *data, size_t len) {
     if (data == NULL && len > 0U) {
         return 0U;
@@ -249,6 +368,31 @@ int kira_scanout_ark_selftest(void) {
     if (kira_ark_record_wedge_event(ring, &ring_len, 70000ULL, &mode) != 1 ||
         mode != KIRA_ARK_PINNED_SW) {
         return -20;
+    }
+
+    /* 6. Deadline-aware scanout pacing arbiter */
+    kira_pace_arbiter_t pace;
+    if (kira_pace_arbiter_init(&pace, 16666667ULL, 20000000ULL, 500000ULL) != 0) {
+        return -21;
+    }
+    if (kira_pace_arbiter_commit_deadline(&pace) != 19500000ULL) {
+        return -22;
+    }
+    /* Late frame increments late_frames, widens commit margin, and advances target */
+    if (kira_pace_arbiter_step(&pace, 20100000ULL, 20200000ULL) != 1 ||
+        pace.late_frames != 1U || pace.commit_margin_ns != 750000ULL ||
+        pace.target_present_ns != 36666667ULL) {
+        return -23;
+    }
+    /* Consecutive on-time frames trim commit margin back down */
+    for (uint32_t i = 0U; i < KIRA_PACE_RECOVER_STREAK; i++) {
+        uint64_t tgt = pace.target_present_ns;
+        if (kira_pace_arbiter_step(&pace, tgt - 1000000ULL, tgt) != 0) {
+            return -24;
+        }
+    }
+    if (pace.commit_margin_ns != 650000ULL || pace.late_frames != 1U) {
+        return -25;
     }
 
     return 0;

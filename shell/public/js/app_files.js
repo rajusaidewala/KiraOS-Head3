@@ -332,7 +332,7 @@ function injectStyles() {
       min-height: 0;
       display: flex;
       flex-direction: column;
-      padding: 10px 8px 8px;
+      padding: 8px 8px 6px;
       background: var(--kf-sidebar-bg);
       backdrop-filter: blur(32px) saturate(190%);
       -webkit-backdrop-filter: blur(32px) saturate(190%);
@@ -351,7 +351,7 @@ function injectStyles() {
       overflow-y: auto;
       overflow-x: hidden;
       scrollbar-width: thin;
-      gap: 2px;
+      gap: 1px;
     }
 
     .kf-sidebar-heading {
@@ -360,7 +360,7 @@ function injectStyles() {
       letter-spacing: 0.07em;
       text-transform: uppercase;
       color: var(--kf-muted);
-      padding: 4px 8px 5px;
+      padding: 2px 8px 3px;
       flex-shrink: 0;
       white-space: nowrap;
       overflow: hidden;
@@ -369,7 +369,7 @@ function injectStyles() {
 
     .kf-sidebar-divider {
       height: 1px;
-      margin: 7px 8px 5px;
+      margin: 4px 8px 3px;
       background: var(--kf-border-subtle);
       flex-shrink: 0;
     }
@@ -380,7 +380,7 @@ function injectStyles() {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
       flex-shrink: 0;
     }
 
@@ -409,7 +409,7 @@ function injectStyles() {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
       flex: 1;
       min-height: 0;
       overflow-y: auto;
@@ -423,7 +423,7 @@ function injectStyles() {
       gap: 8px;
       width: 100%;
       min-width: 0;
-      padding: 6px 8px;
+      padding: 4px 8px;
       border: 0;
       border-radius: 7px;
       background: transparent;
@@ -431,6 +431,7 @@ function injectStyles() {
       font: inherit;
       font-size: 12.5px;
       font-weight: 500;
+      line-height: 1.25;
       text-align: left;
       cursor: pointer;
       overflow: hidden;
@@ -473,7 +474,7 @@ function injectStyles() {
 
     .kf-sidebar-footer {
       margin-top: auto;
-      padding: 10px 10px 2px;
+      padding: 6px 10px 2px;
       border-top: 1px solid var(--kf-border-subtle);
       font-size: 11px;
       color: var(--kf-muted);
@@ -1060,7 +1061,7 @@ function injectStyles() {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       min-height: 32px;
       padding: 5px 14px;
       font-size: 11.5px;
@@ -1069,6 +1070,7 @@ function injectStyles() {
       background: var(--kf-statusbar-bg);
       flex-shrink: 0;
       min-width: 0;
+      white-space: nowrap;
       overflow: hidden;
     }
 
@@ -1105,15 +1107,16 @@ function injectStyles() {
       display: inline-flex;
       align-items: center;
       justify-content: flex-end;
-      gap: 6px;
-      flex-shrink: 0;
+      gap: 8px;
+      flex: 0 1 auto;
       min-width: 0;
-      max-width: 68%;
+      max-width: 72%;
+      white-space: nowrap;
       overflow: hidden;
     }
 
     .kf-statusbar.has-selection .kf-status-meta {
-      max-width: 68%;
+      max-width: 72%;
     }
 
     .kf-status-path {
@@ -1128,6 +1131,16 @@ function injectStyles() {
 
     .kf-status-path.is-muted {
       color: var(--kf-muted);
+    }
+
+    .kf-status-meta .kf-status-path {
+      flex: 0 1 auto;
+      min-width: 14px;
+      max-width: 160px;
+      padding-left: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .kf-kind-badge {
@@ -1249,7 +1262,7 @@ function injectStyles() {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      max-width: 132px;
+      max-width: 168px;
       padding: 1px 7px;
       border-radius: 999px;
       font-family: var(--kf-font-mono);
@@ -1260,7 +1273,7 @@ function injectStyles() {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      flex: 0 1 auto;
+      flex-shrink: 0;
       min-width: 0;
       border: 1px solid var(--kf-emerald-border);
       background: var(--kf-emerald-bg);
@@ -2130,6 +2143,8 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
   backBtn.addEventListener('click', () => {
     if (state.historyIndex > 0) {
       state.historyIndex -= 1;
+      searchInput.value = '';
+      state.filterQuery = '';
       loadDirectory(state.history[state.historyIndex]);
     }
   });
@@ -2143,6 +2158,8 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
   forwardBtn.addEventListener('click', () => {
     if (state.historyIndex < state.history.length - 1) {
       state.historyIndex += 1;
+      searchInput.value = '';
+      state.filterQuery = '';
       loadDirectory(state.history[state.historyIndex]);
     }
   });
@@ -3497,6 +3514,35 @@ function createPortalPicker() {
   let activeKeyHandler = null;
   let activeResolve = null;
 
+  function isSymlinkEntry(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    if (entry.isSymlink === true || entry.symlink === true || entry.isSymbolicLink === true) {
+      return true;
+    }
+    if (entry.type === 'symlink' || entry.kind === 'symlink') return true;
+    if (typeof entry.permissions === 'string' && entry.permissions.trim().startsWith('l')) {
+      return true;
+    }
+    return false;
+  }
+
+  function hasUnsafePath(rawPath, entryName) {
+    const pathStr = typeof rawPath === 'string' ? rawPath : '';
+    const nameStr = typeof entryName === 'string' ? entryName : '';
+    if (pathStr.includes('\0') || nameStr.includes('\0')) {
+      return 'NUL byte in path is blocked by KiraPortalFD (RESOLVE_BENEATH).';
+    }
+    const trimmed = pathStr.trim();
+    if (trimmed.startsWith('/') || trimmed.startsWith('\\') || /^[a-zA-Z]:/.test(trimmed)) {
+      return 'Absolute paths are blocked by KiraPortalFD (RESOLVE_BENEATH).';
+    }
+    const segments = trimmed.replace(/\\/g, '/').split('/');
+    if (segments.some((seg) => seg === '..') || nameStr.trim() === '..') {
+      return 'Path traversal (..) is blocked by KiraPortalFD (RESOLVE_BENEATH).';
+    }
+    return null;
+  }
+
   function validateSelection(entry) {
     if (!entry || typeof entry !== 'object') {
       return {
@@ -3517,7 +3563,28 @@ function createPortalPicker() {
         message: PORTAL_DIR_BLOCKED_MSG,
       };
     }
-    const cleanPath = normalizeDirPath(entry.path || entry.name || '');
+    if (isSymlinkEntry(entry)) {
+      return {
+        ok: false,
+        code: 'E_SYMLINK_BLOCKED',
+        message: 'Symlink FD grants are blocked by KiraPortalFD (RESOLVE_NO_SYMLINKS).',
+      };
+    }
+    const rawCandidate =
+      typeof entry.path === 'string' && entry.path.length > 0
+        ? entry.path
+        : typeof entry.name === 'string'
+          ? entry.name
+          : '';
+    const traversalMsg = hasUnsafePath(rawCandidate, entry.name);
+    if (traversalMsg) {
+      return {
+        ok: false,
+        code: 'E_PATH_TRAVERSAL',
+        message: traversalMsg,
+      };
+    }
+    const cleanPath = normalizeDirPath(rawCandidate);
     if (!cleanPath) {
       return {
         ok: false,
@@ -3541,10 +3608,25 @@ function createPortalPicker() {
     if (!check.ok) {
       return check;
     }
-    const ttlSeconds =
-      Number.isFinite(Number(options.ttlSeconds)) && Number(options.ttlSeconds) > 0
-        ? Math.min(Math.floor(Number(options.ttlSeconds)), PORTAL_DEFAULT_TTL_SECONDS)
-        : PORTAL_DEFAULT_TTL_SECONDS;
+    let ttlSeconds = PORTAL_DEFAULT_TTL_SECONDS;
+    if (options.ttlSeconds !== undefined && options.ttlSeconds !== null) {
+      if (typeof options.ttlSeconds === 'boolean' || (typeof options.ttlSeconds === 'string' && options.ttlSeconds.trim() === '')) {
+        return {
+          ok: false,
+          code: 'E_INVALID_TTL',
+          message: `TTL must be between 1 and ${PORTAL_DEFAULT_TTL_SECONDS} seconds.`,
+        };
+      }
+      const parsedTtl = Number(options.ttlSeconds);
+      if (!Number.isFinite(parsedTtl) || Math.floor(parsedTtl) < 1) {
+        return {
+          ok: false,
+          code: 'E_INVALID_TTL',
+          message: `TTL must be between 1 and ${PORTAL_DEFAULT_TTL_SECONDS} seconds.`,
+        };
+      }
+      ttlSeconds = Math.min(Math.floor(parsedTtl), PORTAL_DEFAULT_TTL_SECONDS);
+    }
     const now = Date.now();
     return {
       ok: true,
@@ -3600,6 +3682,9 @@ function createPortalPicker() {
     const initialDir = normalizeDirPath(options.dir || '');
     const mountParent =
       options.container instanceof Element ? options.container : document.body;
+    if (!mountParent) {
+      return Promise.resolve(null);
+    }
 
     return new Promise((resolve) => {
       activeResolve = resolve;
@@ -3796,7 +3881,7 @@ function createPortalPicker() {
           rowBtn.type = 'button';
           const isSelected =
             modalState.selectedEntry && modalState.selectedEntry.path === entry.path;
-          const isBlocked = entry.isDir && modalState.blockedDirPath === entry.path;
+          const isBlocked = (entry.isDir || isSymlinkEntry(entry)) && modalState.blockedDirPath === entry.path;
           rowBtn.className = `kpp-row${isSelected ? ' is-selected' : ''}${
             isBlocked ? ' is-dir-blocked' : ''
           }`;
@@ -3817,7 +3902,9 @@ function createPortalPicker() {
           meta.className = 'kpp-row-meta';
           meta.textContent = entry.isDir
             ? 'Folder (double-click to open)'
-            : formatSize(entry.size, false);
+            : isSymlinkEntry(entry)
+              ? 'Symlink (blocked)'
+              : formatSize(entry.size, false);
 
           rowBtn.append(left, meta);
 
@@ -3857,13 +3944,13 @@ function createPortalPicker() {
 
         try {
           const result = await fetchDirectoryEntries(api, modalState.currentDir);
-          if (seq !== modalState.reqSeq) return;
+          if (seq !== modalState.reqSeq || activeBackdrop !== backdrop) return;
           modalState.currentDir = result.dir;
           modalState.entries = result.entries;
           modalState.loading = false;
           renderPicker();
         } catch (err) {
-          if (seq !== modalState.reqSeq) return;
+          if (seq !== modalState.reqSeq || activeBackdrop !== backdrop) return;
           modalState.loading = false;
           modalState.entries = [];
           modalState.inlineError = err instanceof Error ? err.message : String(err);
@@ -3875,18 +3962,25 @@ function createPortalPicker() {
       mountParent.appendChild(backdrop);
 
       if (Array.isArray(options.entries)) {
-        modalState.entries = options.entries.map((item) => {
-          const isDir = Boolean(item.isDir ?? item.isDirectory ?? item.type === 'dir');
-          const meta = classifyEntry(item.name, isDir);
-          return {
-            name: item.name,
-            path: normalizeDirPath(item.path || item.name),
-            isDir,
-            size: isDir ? 0 : Number(item.size ?? 0),
-            category: meta.category,
-            kindLabel: meta.label,
-          };
-        });
+        modalState.entries = options.entries
+          .filter((item) => item && typeof item === 'object' && typeof item.name === 'string' && item.name.length > 0)
+          .map((item) => {
+            const isDir = Boolean(item.isDir ?? item.isDirectory ?? (item.type === 'dir' || item.type === 'directory' || item.kind === 'dir'));
+            const meta = classifyEntry(item.name, isDir);
+            const rawPath = typeof item.path === 'string' && item.path.length > 0 ? item.path : item.name;
+            const unsafe = hasUnsafePath(rawPath, item.name);
+            return {
+              name: item.name,
+              path: unsafe ? rawPath : normalizeDirPath(rawPath),
+              isDir,
+              type: typeof item.type === 'string' ? item.type : (isDir ? 'dir' : 'file'),
+              isSymlink: isSymlinkEntry(item),
+              permissions: typeof item.permissions === 'string' ? item.permissions : undefined,
+              size: isDir ? 0 : Number(item.size ?? 0),
+              category: meta.category,
+              kindLabel: meta.label,
+            };
+          });
         renderPicker();
       } else {
         loadPickerDir(initialDir);

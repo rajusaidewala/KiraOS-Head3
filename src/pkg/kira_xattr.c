@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#if defined(__linux__) || defined(__APPLE__)
 #include <sys/xattr.h>
+#endif
 
 /* ---- Internal little-endian serialization helpers ---- */
 
@@ -589,11 +591,34 @@ int kira_xattr_unpack(const uint8_t *buf,
 /* ---- Live Linux Filesystem xattr Probe ---- */
 
 static ssize_t sys_listxattr(const char *path, char *list, size_t size, bool follow_symlinks) {
+#if defined(__linux__)
     return follow_symlinks ? listxattr(path, list, size) : llistxattr(path, list, size);
+#elif defined(__APPLE__)
+    return listxattr(path, list, size, follow_symlinks ? 0 : XATTR_NOFOLLOW);
+#else
+    (void)path;
+    (void)list;
+    (void)size;
+    (void)follow_symlinks;
+    errno = ENOTSUP;
+    return -1;
+#endif
 }
 
 static ssize_t sys_getxattr(const char *path, const char *name, void *value, size_t size, bool follow_symlinks) {
+#if defined(__linux__)
     return follow_symlinks ? getxattr(path, name, value, size) : lgetxattr(path, name, value, size);
+#elif defined(__APPLE__)
+    return getxattr(path, name, value, size, 0u, follow_symlinks ? 0 : XATTR_NOFOLLOW);
+#else
+    (void)path;
+    (void)name;
+    (void)value;
+    (void)size;
+    (void)follow_symlinks;
+    errno = ENOTSUP;
+    return -1;
+#endif
 }
 
 int kira_xattr_probe_file(const char *path,

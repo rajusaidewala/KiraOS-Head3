@@ -2597,6 +2597,7 @@ export function createGamingApp(api) {
   }
 
   function handleRootClick(event) {
+    if (!event?.target || typeof event.target.closest !== 'function') return;
     const actionEl = event.target.closest('[data-action], [data-filter]');
     if (!actionEl || !root.contains(actionEl)) return;
 
@@ -2680,40 +2681,7 @@ export function createGamingApp(api) {
   renderAll();
   loadStatus();
 
-  
-  // Unified Game Runtime (Legal BYOG — Adaptive Tier 1 & Tier 2)
-  const KIRA_UNIFIED_GAME_RUNTIMES = [
-    { tier: 'Tier 1 · Everyday / Intel HD Ready', name: 'Linux & .kira Native', format: 'ELF / AppImage / .kira', note: 'Direct native execution, minimal RAM overhead' },
-    { tier: 'Tier 1 · Everyday / Intel HD Ready', name: 'Windows Compatibility', format: '.exe / .msi (32 & 64-bit)', note: 'Wine + wined3d / OpenGL / DX9-11' },
-    { tier: 'Tier 1 · Everyday / Intel HD Ready', name: 'Android Container Runtime', format: '.apk / .xapk', note: 'Lightweight container without heavy VM lag' },
-    { tier: 'Tier 1 · Everyday / Intel HD Ready', name: 'Classic & Retro Cores (BYOG)', format: 'NES / SNES / GBA / N64 / PS1 / PSP', note: 'Open-source libretro cores, 60 FPS on Intel HD' },
-    { tier: 'Tier 2 · Modern Vulkan / VT-d PCs', name: 'DXVK & VKD3D-Proton / KiraVM', format: 'DX11 / DX12 / Vulkan', note: 'Auto-enabled when Vulkan 1.2+ or VFIO GPU is present' },
-    { tier: 'Tier 2 · Modern Vulkan / VT-d PCs', name: 'Console Translation Plugins (BYOG)', format: 'Switch / PS2 / PS3 / WiiU (Homebrew & Legal Dumps)', note: 'User supplies own legal games/keys — zero bundled keys or ROMs' },
-  ];
-  const byogSection = document.createElement('section');
-  byogSection.className = 'kira-byog-runtimes';
-  byogSection.style.cssText = 'margin:16px 20px 24px;padding:16px;border-radius:14px;border:1px solid var(--glass-border,rgba(148,163,184,0.22));background:var(--glass-tile,rgba(255,255,255,0.04));';
-  byogSection.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
-      <div>
-        <h3 style="margin:0;font-size:15px;font-weight:600;">Unified Game Runtime (Legal BYOG)</h3>
-        <p style="margin:4px 0 0;font-size:12px;opacity:0.75;">1-click plug-and-play runtimes adapted to your CPU/GPU. Bring your own legal games &amp; homebrew — zero bundled keys or ROMs.</p>
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
-      ${KIRA_UNIFIED_GAME_RUNTIMES.map((r) => `
-        <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--glass-border-subtle,rgba(148,163,184,0.16));background:var(--glass-surface,rgba(18,20,28,0.45));">
-          <div style="font-size:10.5px;font-weight:600;color:var(--kira-accent,#2563eb);margin-bottom:4px;">${r.tier}</div>
-          <div style="font-size:13px;font-weight:600;">${r.name}</div>
-          <div style="font-size:11.5px;opacity:0.78;margin-top:2px;">${r.format}</div>
-          <div style="font-size:11px;opacity:0.66;margin-top:4px;">${r.note}</div>
-        </div>
-      `).join('')}
-    </div>
-  `;
-  root.appendChild(byogSection);
-
-return root;
+  return root;
 }
 
 export default createGamingApp;

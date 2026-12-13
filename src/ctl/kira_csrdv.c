@@ -363,6 +363,88 @@ int kira_csrdv_render_json(uint32_t cap_mask, const char *raw_note,
     return 0;
 }
 
+
+#define KIRA_TRUSS_ABI_VERSION 1U
+
+#define KIRA_TRUSS_FLAG_C11      (1U << 0)
+#define KIRA_TRUSS_FLAG_FORTIFY3 (1U << 1)
+#define KIRA_TRUSS_FLAG_WERROR   (1U << 2)
+#define KIRA_TRUSS_FLAG_HUGE_2M  (1U << 3)
+#define KIRA_TRUSS_FLAG_REQUIRED \
+    (KIRA_TRUSS_FLAG_C11 | KIRA_TRUSS_FLAG_FORTIFY3 | \
+     KIRA_TRUSS_FLAG_WERROR | KIRA_TRUSS_FLAG_HUGE_2M)
+
+#define KIRA_TRUSS_HUGE_2M_BYTES (2U * 1024U * 1024U)
+
+_Static_assert(KIRA_TRUSS_HUGE_2M_BYTES == 2097152U,
+               "KIRA_TRUSS_HUGE_2M_BYTES must be 2 MiB");
+
+static uint64_t kira_truss_fnv1a_u32(uint64_t h, uint32_t v) {
+    for (size_t i = 0U; i < 4U; ++i) {
+        h ^= (uint64_t)((v >> (i * 8U)) & 0xFFU);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static uint64_t kira_truss_fnv1a_u64(uint64_t h, uint64_t v) {
+    for (size_t i = 0U; i < 8U; ++i) {
+        h ^= (v >> (i * 8U)) & 0xFFULL;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static uint64_t kira_truss_compute_epoch_seal(uint32_t abi_version,
+                                              uint32_t contract_flags,
+                                              uint64_t epoch) {
+    static const char domain[] = "KIRA-TRUSS-GATE-V1";
+    uint64_t h = 14695981039346656037ULL;
+
+    for (size_t i = 0U; i < sizeof(domain) - 1U; ++i) {
+        h ^= (uint64_t)(unsigned char)domain[i];
+        h *= 1099511628211ULL;
+    }
+
+    h = kira_truss_fnv1a_u32(h, abi_version);
+    h = kira_truss_fnv1a_u32(h, contract_flags);
+    h = kira_truss_fnv1a_u64(h, epoch);
+
+    h ^= h >> 30;
+    h *= 0xbf58476d1ce4e5b9ULL;
+    h ^= h >> 27;
+    h *= 0x94d049bb133111ebULL;
+    h ^= h >> 31;
+    return h;
+}
+
+int kira_truss_gate_check(uint32_t abi_version, uint32_t contract_flags,
+                          uint64_t epoch, uint64_t epoch_seal);
+
+int kira_truss_gate_check(uint32_t abi_version, uint32_t contract_flags,
+                          uint64_t epoch, uint64_t epoch_seal) {
+    if (abi_version != KIRA_TRUSS_ABI_VERSION || epoch == 0ULL) {
+        return -EINVAL;
+    }
+
+    if ((contract_flags & KIRA_TRUSS_FLAG_REQUIRED) !=
+        KIRA_TRUSS_FLAG_REQUIRED) {
+        return -EACCES;
+    }
+
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L) &&     defined(_FORTIFY_SOURCE) && (_FORTIFY_SOURCE >= 3)
+    uint64_t expected = kira_truss_compute_epoch_seal(
+        abi_version, contract_flags, epoch);
+    if ((expected ^ epoch_seal) != 0ULL) {
+        return -EPERM;
+    }
+    return 0;
+#else
+    (void)epoch_seal;
+    return -EACCES;
+#endif
+}
+
 int kira_csrdv_selftest(void) {
     char buf[1024];
     size_t count = 0U;
@@ -421,6 +503,34 @@ int kira_csrdv_selftest(void) {
         return -EFAULT;
     }
     if (tiny[sizeof(tiny) - 1U] != '\0' && strlen(tiny) >= sizeof(tiny)) {
+        return -EFAULT;
+    }
+
+    /* 5. Truss gate contract verification */
+    uint64_t seal = kira_truss_compute_epoch_seal(
+        KIRA_TRUSS_ABI_VERSION, KIRA_TRUSS_FLAG_REQUIRED, 1ULL);
+    if (kira_truss_gate_check(KIRA_TRUSS_ABI_VERSION,
+                              KIRA_TRUSS_FLAG_REQUIRED, 1ULL, seal) != 0) {
+        return -EFAULT;
+    }
+    if (kira_truss_gate_check(0U, KIRA_TRUSS_FLAG_REQUIRED, 1ULL, seal) !=
+        -EINVAL) {
+        return -EFAULT;
+    }
+    if (kira_truss_gate_check(KIRA_TRUSS_ABI_VERSION,
+                              KIRA_TRUSS_FLAG_REQUIRED, 0ULL, seal) !=
+        -EINVAL) {
+        return -EFAULT;
+    }
+    if (kira_truss_gate_check(KIRA_TRUSS_ABI_VERSION,
+                              KIRA_TRUSS_FLAG_REQUIRED &
+                                  ~KIRA_TRUSS_FLAG_HUGE_2M,
+                              1ULL, seal) != -EACCES) {
+        return -EFAULT;
+    }
+    if (kira_truss_gate_check(KIRA_TRUSS_ABI_VERSION,
+                              KIRA_TRUSS_FLAG_REQUIRED, 1ULL,
+                              seal ^ 1ULL) != -EPERM) {
         return -EFAULT;
     }
 

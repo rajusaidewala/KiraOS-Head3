@@ -201,7 +201,10 @@ int kira_fv_route_key_event(kira_focus_vault_t *fv,
                             const kira_fv_key_event_t *ev,
                             uint64_t now_ms,
                             kira_fv_route_result_t *out) {
-    if (fv == NULL || ev == NULL || out == NULL) {
+    if (fv == NULL || ev == NULL || out == NULL ||
+        (ev->kind != KIRA_FV_KEY_NORMAL &&
+         ev->kind != KIRA_FV_KEY_IME &&
+         ev->kind != KIRA_FV_KEY_SYSTEM_CHORD)) {
         return KIRA_FV_ERR_INVALID_ARG;
     }
     (void)kira_fv_tick_leases(fv, now_ms);
@@ -242,6 +245,16 @@ int kira_fv_route_key_event(kira_focus_vault_t *fv,
         fv->blocked_events++;
         out->status = KIRA_FV_ERR_DENIED_POLICY;
         return KIRA_FV_ERR_DENIED_POLICY;
+    }
+
+    if (ev->kind == KIRA_FV_KEY_IME) {
+        const kira_fv_surface_t *focused = fv_find_surface(fv, fv->focused_surface_id);
+        if (focused == NULL || (focused->flags & KIRA_FV_FLAG_ALLOW_IME) == 0U) {
+            fv->blocked_events++;
+            out->ime_suppressed = true;
+            out->status = KIRA_FV_ERR_DENIED_POLICY;
+            return KIRA_FV_ERR_DENIED_POLICY;
+        }
     }
 
     out->delivered = true;

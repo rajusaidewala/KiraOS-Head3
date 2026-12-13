@@ -26,7 +26,7 @@ Do **NOT** split KiraOS into two competing projects. Build **one unified KiraOS*
 
 Any experienced C or UI engineer opening this repo must see clean, idiomatic open-source code:
 
-- **No Wave/Ticket Jargon:** Never put wave numbers, internal IDs, or AI streak counts (`W42`, `W45`, `W48`, `N215`, `M9`, `RFC-W48`, `350/350`, `Check 232/232`) in new filenames, function names, code comments, UI badges, or `README.md`.
+- **No Wave/Ticket Jargon:** Never put wave numbers, internal IDs, or AI streak counts (`internal-sprint-tag`, `internal-sprint-tag`, `internal-sprint-tag`, `internal-sprint-tag`, `M9`, `internal-sprint-tag`, `350/350`, `Check 232/232`) in new filenames, function names, code comments, UI badges, or `README.md`.
 - **Clean Refactoring:** Actively break up oversized monolithic files (`dock_topbar.js`, `desktop.css`, `app_settings.js`, etc.) into small, readable, well-scoped modules.
 - **No Hardcoded Gimmicks:** Never hardcode fake games (`Cyberpunk`, `GTA`, `Elden Ring`), fake GPU strings (`AMD_RADV`), or simulated mock widgets.
 - **Honest Docs:** Keep `README.md` and `docs/` factual, concise, and grounded in what actually builds and runs today.
@@ -46,3 +46,13 @@ Any experienced C or UI engineer opening this repo must see clean, idiomatic ope
   - `bash scripts/kira-security-gate.sh` (0 failures)
   - `node --check` on all modified `.js`/`.mjs` files
 - Never touch `.github/workflows/` in fork PRs unless explicitly requested by the maintainer.
+
+## 6. Autonomous Multi-Head Execution Standard (ZERO-ALLOW-SPAM & 10 Subagents)
+
+See **`docs/fleet/HEAD_ONBOARDING_KIT.md`** for the complete onboarding kit, lane matrix, and future Head bootstrap checklist.
+
+- **ZERO-ALLOW-SPAM Local-First Mode:** Worker schedules run 100% locally using batched `execute_bash` commands and local `git commit` only. Never call external GitHub connector tools, Google Drive, or Issue #1 comments during worker runs; keep the Gemini Settings GitHub connector disconnected. Batch-sync to GitHub via `gh api` only 1–2× daily during your designated PR/Sync window.
+- **Mandatory Turn-1 10 Parallel Subagents:** Every worker schedule and major engineering run must launch 10 parallel subagents in Turn 1 with disjoint file scopes for deep, full-context work.
+- **Modern Systems Discipline (`llm.asm` + `truss`):** Prefer 2 MiB Transparent Huge Pages (`include/kira_hugepage.h`), AVX2 INT8×INT8 vectorization + head-major KV cache, 0 functions `>= 64 KiB` stack in `src/`, and formal contract + replayable proof/fuzzer evidence (`tests/security/test_parser_fuzz_audit.c`).
+- **Single-Call Verification & Contract Proof:** Run `/bin/bash scripts/kira-local-batch.sh` (or `make proof-check`) to verify build, 0 `>=64 KiB` `src/` stack frames, `make test`, SecGate (`PASS=236 FAIL=0`), and refresh `docs/contracts/contract_proof.json` in one command.
+- **Full Self-Q&A Autonomy:** Resolve engineering trade-offs internally without blocking on user replies; use user check-ins (`"hi"`) to consolidate any interactive approvals or batched GitHub syncs.

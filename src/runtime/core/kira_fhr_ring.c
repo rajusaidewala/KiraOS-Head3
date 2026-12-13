@@ -12,6 +12,65 @@
 
 #define KIRA_FHR_RING_MASK (KIRA_FHR_RING_CAP - 1U)
 
+/* Hybrid CPU topology dispatch hints (Study 146.4) */
+#define KIRA_HYBRID_HINT_AUTO  0
+#define KIRA_HYBRID_HINT_PCORE 1
+#define KIRA_HYBRID_HINT_ECORE 2
+
+#define KIRA_DISPATCH_FLAG_LATENCY_CRITICAL 0x00000001U
+#define KIRA_DISPATCH_FLAG_BACKGROUND       0x00000002U
+#define KIRA_HYBRID_PCORE_BUDGET_NS         2000000ULL
+#define KIRA_HYBRID_ECORE_BUDGET_NS         16000000ULL
+
+int kira_hybrid_dispatch_hint(uint32_t workload_flags, uint64_t latency_budget_ns, uint32_t queue_depth) {
+    uint32_t lat_flag = workload_flags & KIRA_DISPATCH_FLAG_LATENCY_CRITICAL;
+    uint32_t bg_flag = workload_flags & KIRA_DISPATCH_FLAG_BACKGROUND;
+
+    if (lat_flag && bg_flag) {
+        return KIRA_HYBRID_HINT_AUTO;
+    }
+
+    if (lat_flag ||
+        (latency_budget_ns > 0ULL && latency_budget_ns <= KIRA_HYBRID_PCORE_BUDGET_NS) ||
+        queue_depth >= (KIRA_FHR_RING_CAP / 2U)) {
+        return KIRA_HYBRID_HINT_PCORE;
+    }
+
+    if (bg_flag ||
+        (latency_budget_ns >= KIRA_HYBRID_ECORE_BUDGET_NS && queue_depth < (KIRA_FHR_RING_CAP / 8U))) {
+        return KIRA_HYBRID_HINT_ECORE;
+    }
+
+    return KIRA_HYBRID_HINT_AUTO;
+}
+
+/* Zero-copy BPIO clone ring descriptor bounds validator (Study 146.9) */
+int kira_bpio_clone_desc_valid(uint64_t ring_base_size, uint64_t desc_offset,
+                               uint64_t desc_len, uint32_t align_pow2) {
+    if (ring_base_size == 0ULL || desc_len == 0ULL) {
+        return 0;
+    }
+
+    if (align_pow2 != 0U) {
+        if ((align_pow2 & (align_pow2 - 1U)) != 0U) {
+            return 0;
+        }
+        if ((desc_offset & ((uint64_t)align_pow2 - 1ULL)) != 0ULL) {
+            return 0;
+        }
+    }
+
+    if (desc_offset > ring_base_size) {
+        return 0;
+    }
+
+    if (desc_len > (ring_base_size - desc_offset)) {
+        return 0;
+    }
+
+    return 1;
+}
+
 int kira_fhr_ring_create(int *out_memfd, kira_fhr_shm_t **out_shm) {
     if (!out_memfd || !out_shm) {
         return -EINVAL;
@@ -161,6 +220,20 @@ int kira_fhr_selftest(void) {
     }
 
     if (shm->magic != KIRA_FHR_MAGIC || shm->version != KIRA_FHR_VERSION) {
+        kira_fhr_ring_destroy(memfd, shm);
+        return -EIO;
+    }
+
+    if (kira_hybrid_dispatch_hint(KIRA_DISPATCH_FLAG_LATENCY_CRITICAL, 0ULL, 0U) != KIRA_HYBRID_HINT_PCORE ||
+        kira_hybrid_dispatch_hint(KIRA_DISPATCH_FLAG_BACKGROUND, 0ULL, 0U) != KIRA_HYBRID_HINT_ECORE ||
+        kira_hybrid_dispatch_hint(0U, 0ULL, 0U) != KIRA_HYBRID_HINT_AUTO) {
+        kira_fhr_ring_destroy(memfd, shm);
+        return -EIO;
+    }
+
+    if (!kira_bpio_clone_desc_valid(KIRA_FHR_SHM_SIZE, 64ULL, 256ULL, 64U) ||
+        kira_bpio_clone_desc_valid(KIRA_FHR_SHM_SIZE, KIRA_FHR_SHM_SIZE - 64ULL, 128ULL, 64U) ||
+        kira_bpio_clone_desc_valid(KIRA_FHR_SHM_SIZE, 32ULL, 64ULL, 64U)) {
         kira_fhr_ring_destroy(memfd, shm);
         return -EIO;
     }

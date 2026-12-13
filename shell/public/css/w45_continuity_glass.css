@@ -1,5 +1,5 @@
 /* ==========================================================================
-   KiraOS v0.1.0-alpha — Wave 45 Continuity & Aluminium-OS Glassmorphic Polish
+   KiraOS v0.1.0-alpha — KiraOS Continuity & Aluminium-OS Glassmorphic Polish
    Target: 1920x1080 HiDPI Chromium kira-shell (additive stylesheet)
    Does not modify desktop.css, tokens.css, or w42_aluminium_glass.css
    ========================================================================== */
@@ -21,7 +21,7 @@
 
   --w45-text-primary: rgba(248, 250, 252, 0.96);
   --w45-text-secondary: rgba(226, 232, 240, 0.72);
-  --w45-text-muted: rgba(203, 213, 225, 0.56);
+  --w45-text-muted: rgba(203, 213, 225, 0.76);
 
   --w45-live-green: #34d399;
   --w45-live-green-bright: #4ade80;
@@ -618,10 +618,16 @@ body,
 /* Reduced motion accessibility */
 @media (prefers-reduced-motion: reduce) {
   .w45-island-pill,
+  .w45-island-chevron,
   .w45-continuity-popover,
   .w45-status-card,
   .w45-meter-fill {
     transition: none;
+  }
+
+  .w45-island-pill:hover,
+  .w45-island-pill:active {
+    transform: translate(-50%, -50%) translateZ(0);
   }
 
   .w45-island-pill .w45-live-dot::after,

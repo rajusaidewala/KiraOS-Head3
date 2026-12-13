@@ -17,41 +17,7 @@ const CORE_DAEMONS = Object.freeze([
   'kira-pkg',
 ]);
 
-const FALLBACK_STATUS = Object.freeze({
-  kernel: 'Linux 6.12+',
-  arch: 'x86_64',
-  userland: RELEASE_LABEL,
-  cpuCores: 4,
-  ramTotalGiB: 8.0,
-  ramUsedGiB: 2.34,
-  cpuLoadPct: 14.2,
-  gpuLoadPct: 18.5,
-  gpuTempC: 46,
-  cpuTempC: 44,
-  batteryPct: 92,
-  powerSource: 'AC Power',
-  coolingState: 'Quiet',
-  psiCpuSome10: 0.42,
-  psiMemSome10: 0.18,
-  psiIoSome10: 0.09,
-  frameTimeMs: 16.6,
-  vulkanPreferred: 'AMD RADV · Vulkan 1.3',
-  vulkanCount: 3,
-  wxStatus: 'CLEAN',
-  wxViolations: 0,
-});
-
-const FALLBACK_PROCESSES = Object.freeze([
-  { pid: 1, name: 'kira-init', category: 'daemon', state: 'running', cpu: 0.4, memMiB: 6.2, threads: 2, user: 'root' },
-  { pid: 112, name: 'kira-compositor', category: 'daemon', state: 'running', cpu: 5.8, memMiB: 64.5, threads: 6, user: 'kira' },
-  { pid: 148, name: 'kira-shell', category: 'shell', state: 'running', cpu: 3.1, memMiB: 112.4, threads: 8, user: 'kira' },
-  { pid: 184, name: 'kira-ai', category: 'daemon', state: 'running', cpu: 2.4, memMiB: 184.0, threads: 4, user: 'kira' },
-  { pid: 215, name: 'kira-run', category: 'runtime', state: 'running', cpu: 1.6, memMiB: 42.8, threads: 4, user: 'kira' },
-  { pid: 242, name: 'kira-pkg', category: 'daemon', state: 'sleeping', cpu: 0.2, memMiB: 14.1, threads: 2, user: 'root' },
-  { pid: 276, name: 'kira-ctl', category: 'daemon', state: 'sleeping', cpu: 0.1, memMiB: 8.4, threads: 1, user: 'kira' },
-  { pid: 319, name: 'pipewire', category: 'runtime', state: 'running', cpu: 0.9, memMiB: 22.6, threads: 3, user: 'kira' },
-  { pid: 404, name: 'vulkan-icd-broker', category: 'runtime', state: 'sleeping', cpu: 0.5, memMiB: 31.2, threads: 2, user: 'kira' },
-]);
+// Zero fake telemetry: live endpoints supply all host metrics and processes.
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -82,7 +48,7 @@ function formatTime(date) {
 }
 
 function injectStyles() {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  if (typeof document === 'undefined' || !document.head || document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
@@ -107,8 +73,8 @@ function injectStyles() {
   --sm-rose: #fb7185;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 12px;
+  gap: 6px;
+  padding: 8px 12px 10px;
   height: 100%;
   min-height: 0;
   width: 100%;
@@ -340,16 +306,16 @@ function injectStyles() {
 .ksm-spark-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
 .ksm-spark-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 6px 9px;
   border-radius: 11px;
   background: var(--sm-card);
   border: 1px solid var(--sm-border);
@@ -385,11 +351,11 @@ function injectStyles() {
 }
 
 .ksm-spark-val {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--sm-text);
-  line-height: 1.18;
+  line-height: 1.14;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -433,7 +399,7 @@ function injectStyles() {
 
 .ksm-spark-svg-wrap {
   width: 100%;
-  height: 30px;
+  height: 24px;
   border-radius: 7px;
   overflow: hidden;
   background: var(--sm-track);
@@ -450,8 +416,8 @@ function injectStyles() {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
-  height: 30px;
+  gap: 3px;
+  height: 24px;
   padding: 0 2px;
 }
 
@@ -521,8 +487,8 @@ function injectStyles() {
 .ksm-daemons-panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 4px;
+  padding: 5px 9px;
   border-radius: 11px;
   background: var(--sm-card);
   border: 1px solid var(--sm-border);
@@ -560,9 +526,9 @@ function injectStyles() {
 .ksm-daemon-card {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  padding: 6px 6px;
+  padding: 4px 6px;
   border-radius: 8px;
   border: 1px solid var(--sm-border-subtle);
   background: var(--sm-track);
@@ -641,7 +607,7 @@ function injectStyles() {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 9px;
   background: var(--sm-card);
   border: 1px solid var(--sm-border-subtle);
@@ -668,7 +634,7 @@ function injectStyles() {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 184px;
+  min-height: 160px;
   border-radius: 11px;
   background: var(--sm-card);
   border: 1px solid var(--sm-border);
@@ -682,7 +648,7 @@ function injectStyles() {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--sm-border-subtle);
 }
 
@@ -774,7 +740,7 @@ function injectStyles() {
   top: 0;
   z-index: 1;
   text-align: left;
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -819,7 +785,7 @@ function injectStyles() {
 }
 
 .ksm-table tbody td {
-  padding: 5.5px 10px;
+  padding: 4.5px 10px;
   vertical-align: middle;
   color: var(--sm-text);
   white-space: nowrap;
@@ -883,8 +849,8 @@ function injectStyles() {
 
 function buildSparklineSvg(values, { stroke, fillId, maxVal = 100 } = {}) {
   const w = 220;
-  const h = 30;
-  const pad = 3;
+  const h = 24;
+  const pad = 2.5;
   const cleaned = Array.isArray(values)
     ? values.map((v) => Math.max(0, finiteNum(v, 0)))
     : [];
@@ -931,73 +897,78 @@ async function fetchEndpointJson(api, path) {
 
 function normalizeStatus(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const ramTotalRaw = finiteNum(src.ramGiB ?? src.ram_gib ?? src.memory?.total_gib, FALLBACK_STATUS.ramTotalGiB);
-  const ramTotalGiB = ramTotalRaw > 0 ? ramTotalRaw : FALLBACK_STATUS.ramTotalGiB;
-  const ramUsedRaw = finiteNum(src.ramUsedGiB ?? src.ram_used_gib ?? src.memory?.used_gib, ramTotalGiB * 0.31);
-  const cpuCoresRaw = finiteNum(src.cpuCores ?? src.cpus ?? src.cpu_cores, FALLBACK_STATUS.cpuCores);
+  const ramTotalRaw = finiteNum(src.ramGiB ?? src.ram_gib ?? src.memory?.total_gib, null);
+  const ramTotalGiB = ramTotalRaw !== null && ramTotalRaw > 0 ? ramTotalRaw : null;
+  const ramUsedRaw = finiteNum(src.ramUsedGiB ?? src.ram_used_gib ?? src.memory?.used_gib, null);
+  const cpuCoresRaw = finiteNum(src.cpuCores ?? src.cpus ?? src.cpu_cores, null);
   const icds = Array.isArray(src.icds) ? src.icds : Array.isArray(src.vulkan?.icds) ? src.vulkan.icds : [];
-  const preferredIcd = icds.find((i) => i?.preferred)?.name || icds[0]?.name || src.vulkanPreferred || FALLBACK_STATUS.vulkanPreferred;
-  const vkCountRaw = icds.length || finiteNum(src.vulkanCount, FALLBACK_STATUS.vulkanCount);
+  const preferredIcd = icds.find((i) => i?.preferred)?.name || icds[0]?.name || src.vulkanPreferred || null;
+  const vkCountRaw = icds.length > 0 ? icds.length : finiteNum(src.vulkanCount, null);
+  const cpuLoadRaw = finiteNum(src.cpuLoadPct ?? src.cpu_load_pct ?? src.cpu?.load_pct, null);
+  const gpuLoadRaw = finiteNum(src.gpuLoadPct ?? src.gpu?.load_pct ?? src.vulkan?.load_pct, null);
+  const cpuTempRaw = finiteNum(src.thermal?.cpu_c ?? src.cpuTempC ?? src.tempC, null);
+  const batteryRaw = finiteNum(src.battery?.percent ?? src.batteryPct, null);
+  const psiCpuRaw = finiteNum(src.psi?.cpu?.some10 ?? src.psiCpuSome10, null);
+  const psiMemRaw = finiteNum(src.psi?.memory?.some10 ?? src.psiMemSome10, null);
+  const psiIoRaw = finiteNum(src.psi?.io?.some10 ?? src.psiIoSome10, null);
 
   return {
-    kernel: String(src.kernel || src.uname || FALLBACK_STATUS.kernel).trim() || FALLBACK_STATUS.kernel,
-    arch: String(src.arch || FALLBACK_STATUS.arch).trim() || FALLBACK_STATUS.arch,
-    cpuCores: cpuCoresRaw >= 1 ? Math.round(cpuCoresRaw) : FALLBACK_STATUS.cpuCores,
+    kernel: typeof (src.kernel || src.uname) === 'string' && String(src.kernel || src.uname).trim()
+      ? String(src.kernel || src.uname).trim()
+      : '—',
+    arch: typeof src.arch === 'string' && src.arch.trim() ? src.arch.trim() : '—',
+    cpuCores: cpuCoresRaw !== null && cpuCoresRaw >= 1 ? Math.round(cpuCoresRaw) : null,
     ramTotalGiB,
-    ramUsedGiB: clamp(ramUsedRaw, 0, ramTotalGiB),
-    cpuLoadPct: clamp(finiteNum(src.cpuLoadPct ?? src.cpu_load_pct ?? src.cpu?.load_pct, FALLBACK_STATUS.cpuLoadPct), 0, 100),
-    gpuLoadPct: clamp(finiteNum(src.gpuLoadPct ?? src.gpu?.load_pct ?? src.vulkan?.load_pct, FALLBACK_STATUS.gpuLoadPct), 0, 100),
-    cpuTempC: clamp(finiteNum(src.thermal?.cpu_c ?? src.cpuTempC ?? src.tempC, FALLBACK_STATUS.cpuTempC), 20, 105),
-    batteryPct: clamp(finiteNum(src.battery?.percent ?? src.batteryPct, FALLBACK_STATUS.batteryPct), 0, 100),
-    powerSource: String(src.battery?.source || src.powerSource || FALLBACK_STATUS.powerSource).trim() || FALLBACK_STATUS.powerSource,
-    coolingState: String(src.thermal?.cooling || src.coolingState || FALLBACK_STATUS.coolingState).trim() || FALLBACK_STATUS.coolingState,
-    psiCpuSome10: clamp(finiteNum(src.psi?.cpu?.some10 ?? src.psiCpuSome10, FALLBACK_STATUS.psiCpuSome10), 0, 100),
-    psiMemSome10: clamp(finiteNum(src.psi?.memory?.some10 ?? src.psiMemSome10, FALLBACK_STATUS.psiMemSome10), 0, 100),
-    psiIoSome10: clamp(finiteNum(src.psi?.io?.some10 ?? src.psiIoSome10, FALLBACK_STATUS.psiIoSome10), 0, 100),
-    vulkanPreferred: String(preferredIcd).trim() || FALLBACK_STATUS.vulkanPreferred,
-    vulkanCount: vkCountRaw >= 0 ? Math.round(vkCountRaw) : FALLBACK_STATUS.vulkanCount,
+    ramUsedGiB: ramUsedRaw !== null ? (ramTotalGiB !== null ? clamp(ramUsedRaw, 0, ramTotalGiB) : Math.max(0, ramUsedRaw)) : null,
+    cpuLoadPct: cpuLoadRaw !== null ? clamp(cpuLoadRaw, 0, 100) : null,
+    gpuLoadPct: gpuLoadRaw !== null ? clamp(gpuLoadRaw, 0, 100) : null,
+    cpuTempC: cpuTempRaw !== null ? clamp(cpuTempRaw, 0, 125) : null,
+    batteryPct: batteryRaw !== null ? clamp(batteryRaw, 0, 100) : null,
+    powerSource: typeof (src.battery?.source || src.powerSource) === 'string' && String(src.battery?.source || src.powerSource).trim()
+      ? String(src.battery?.source || src.powerSource).trim()
+      : '—',
+    coolingState: typeof (src.thermal?.cooling || src.coolingState) === 'string' && String(src.thermal?.cooling || src.coolingState).trim()
+      ? String(src.thermal?.cooling || src.coolingState).trim()
+      : '—',
+    psiCpuSome10: psiCpuRaw !== null ? clamp(psiCpuRaw, 0, 100) : null,
+    psiMemSome10: psiMemRaw !== null ? clamp(psiMemRaw, 0, 100) : null,
+    psiIoSome10: psiIoRaw !== null ? clamp(psiIoRaw, 0, 100) : null,
+    vulkanPreferred: typeof preferredIcd === 'string' && preferredIcd.trim() ? preferredIcd.trim() : 'Unavailable',
+    vulkanCount: vkCountRaw !== null && vkCountRaw >= 0 ? Math.round(vkCountRaw) : null,
   };
 }
 
-function buildProcessList(servicesPayload, cpuLoadPct) {
+function buildProcessList(servicesPayload) {
   const list = [];
-  const seen = new Set();
   const rawServices = Array.isArray(servicesPayload?.services)
     ? servicesPayload.services
     : Array.isArray(servicesPayload)
       ? servicesPayload
       : [];
 
-  const safeCpu = clamp(finiteNum(cpuLoadPct, FALLBACK_STATUS.cpuLoadPct), 0, 100);
   for (let i = 0; i < rawServices.length; i += 1) {
     const svc = rawServices[i];
     if (!svc?.name) continue;
     const name = String(svc.name).trim();
     if (!name) continue;
-    seen.add(name);
-    const state = String(svc.status || svc.state || 'running').toLowerCase();
-    const isRunning = state === 'running' || state === 'active';
-    const estCpu = isRunning ? Number(((safeCpu * 0.14) + ((i % 4) * 0.45)).toFixed(1)) : 0.0;
-    const estMem = Number((12 + ((i + 1) * 14.3)).toFixed(1));
-    const pidVal = finiteNum(svc.pid, 0);
-    const threadsVal = finiteNum(svc.threads, svc.critical ? 4 : 2);
+    const rawState = String(svc.status || svc.state || 'unknown').toLowerCase();
+    const isRunning = rawState === 'running' || rawState === 'active';
+    const pidVal = finiteNum(svc.pid, null);
+    const cpuVal = finiteNum(svc.cpu, null);
+    const memVal = finiteNum(svc.memMiB ?? svc.mem_mib, null);
+    const threadsVal = finiteNum(svc.threads, null);
     list.push({
-      pid: pidVal > 0 ? Math.trunc(pidVal) : 100 + i * 24,
+      pid: pidVal !== null && pidVal > 0 ? Math.trunc(pidVal) : null,
       name,
       category: name.includes('shell') ? 'shell' : name.includes('run') ? 'runtime' : 'daemon',
-      state: isRunning ? 'running' : state,
-      cpu: clamp(finiteNum(svc.cpu, estCpu), 0, 100),
-      memMiB: Math.max(0, finiteNum(svc.memMiB ?? svc.mem_mib, estMem)),
-      threads: threadsVal >= 1 ? Math.round(threadsVal) : 1,
+      state: isRunning ? 'running' : rawState,
+      cpu: cpuVal !== null ? clamp(cpuVal, 0, 100) : null,
+      memMiB: memVal !== null ? Math.max(0, memVal) : null,
+      threads: threadsVal !== null && threadsVal >= 1 ? Math.round(threadsVal) : null,
       user: svc.critical ? 'root' : 'kira',
     });
   }
 
-  for (const fallback of FALLBACK_PROCESSES) {
-    if (!seen.has(fallback.name)) {
-      list.push({ ...fallback });
-    }
-  }
   return list;
 }
 
@@ -1018,22 +989,16 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
   root.setAttribute('aria-label', 'System Monitor');
 
   const uid = Math.random().toString(36).slice(2, 8);
-  const cpuHistory = Array.from({ length: HISTORY_LEN }, (_, i) =>
-    Number((13.2 + Math.sin(i * 0.42) * 3.1).toFixed(1))
-  );
-  const memHistory = Array.from({ length: HISTORY_LEN }, (_, i) =>
-    Number((29.5 + Math.cos(i * 0.25) * 1.4).toFixed(1))
-  );
-  const gpuHistory = Array.from({ length: HISTORY_LEN }, (_, i) =>
-    Number((17.4 + Math.sin(i * 0.34 + 1.1) * 4.2).toFixed(1))
-  );
+  const cpuHistory = [];
+  const memHistory = [];
+  const gpuHistory = [];
 
   const state = {
     status: normalizeStatus(null),
-    doctorOk: true,
-    doctorText: 'Doctor PASS',
-    wxPolicy: 'W^X CLEAN · Seccomp · Landlock',
-    processes: buildProcessList(null, FALLBACK_STATUS.cpuLoadPct),
+    doctorOk: false,
+    doctorText: 'Doctor Checking…',
+    wxPolicy: 'Checking…',
+    processes: [],
     filterCategory: 'all',
     selectedDaemon: '',
     searchQuery: '',
@@ -1087,14 +1052,14 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         <div class="ksm-spark-top">
           <div class="ksm-spark-head-text">
             <div class="ksm-spark-label">CPU</div>
-            <div class="ksm-spark-val" data-role="cpu-val">14.2%</div>
+            <div class="ksm-spark-val" data-role="cpu-val">—</div>
           </div>
-          <span class="ksm-spark-badge" data-role="cpu-cores">4 Cores</span>
+          <span class="ksm-spark-badge" data-role="cpu-cores">—</span>
         </div>
         <div class="ksm-spark-svg-wrap" data-role="cpu-spark"></div>
         <div class="ksm-spark-foot">
           <span data-role="cpu-sub">Frame 16.6 ms · 60Hz</span>
-          <span data-role="cpu-arch">x86_64</span>
+          <span data-role="cpu-arch">—</span>
         </div>
       </article>
 
@@ -1102,13 +1067,13 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         <div class="ksm-spark-top">
           <div class="ksm-spark-head-text">
             <div class="ksm-spark-label">Memory</div>
-            <div class="ksm-spark-val" data-role="mem-val">2.34 GiB</div>
+            <div class="ksm-spark-val" data-role="mem-val">—</div>
           </div>
-          <span class="ksm-spark-badge" data-role="mem-pct">29.3%</span>
+          <span class="ksm-spark-badge" data-role="mem-pct">—</span>
         </div>
         <div class="ksm-spark-svg-wrap" data-role="mem-spark"></div>
         <div class="ksm-spark-foot">
-          <span data-role="mem-total">Total 8.00 GiB</span>
+          <span data-role="mem-total">Total —</span>
           <span>MGLRU Active</span>
         </div>
       </article>
@@ -1119,12 +1084,12 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
             <div class="ksm-spark-label">GPU / Vulkan</div>
             <div class="ksm-spark-val is-compact" data-role="gpu-icd" title="${escapeHtml(state.status.vulkanPreferred)}">${escapeHtml(state.status.vulkanPreferred)}</div>
           </div>
-          <span class="ksm-spark-badge is-ok" data-role="gpu-badge">3 ICDs</span>
+          <span class="ksm-spark-badge" data-role="gpu-badge">—</span>
         </div>
         <div class="ksm-spark-svg-wrap" data-role="gpu-spark"></div>
         <div class="ksm-spark-foot">
-          <span data-role="gpu-load">GPU 18.5%</span>
-          <span data-role="psi-summary">PSI 0.23%</span>
+          <span data-role="gpu-load">GPU —</span>
+          <span data-role="psi-summary">PSI —</span>
         </div>
       </article>
 
@@ -1132,25 +1097,25 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         <div class="ksm-spark-top">
           <div class="ksm-spark-head-text">
             <div class="ksm-spark-label">Thermal / Battery</div>
-            <div class="ksm-spark-val" data-role="therm-val">44°C · 92%</div>
+            <div class="ksm-spark-val" data-role="therm-val">—</div>
           </div>
-          <span class="ksm-spark-badge is-ok" data-role="therm-badge">COOL</span>
+          <span class="ksm-spark-badge" data-role="therm-badge">—</span>
         </div>
         <div class="ksm-meter-stack">
           <div class="ksm-meter-row">
             <span class="ksm-meter-key">SoC</span>
-            <div class="ksm-meter-bar"><div class="ksm-meter-fill is-thermal is-cool" data-role="therm-bar" style="width:44%"></div></div>
-            <span class="ksm-meter-num" data-role="therm-num">44°C</span>
+            <div class="ksm-meter-bar"><div class="ksm-meter-fill is-thermal is-cool" data-role="therm-bar" style="width:0%"></div></div>
+            <span class="ksm-meter-num" data-role="therm-num">—</span>
           </div>
           <div class="ksm-meter-row">
             <span class="ksm-meter-key">Batt</span>
-            <div class="ksm-meter-bar"><div class="ksm-meter-fill is-battery" data-role="batt-bar" style="width:92%"></div></div>
-            <span class="ksm-meter-num" data-role="batt-num">92%</span>
+            <div class="ksm-meter-bar"><div class="ksm-meter-fill is-battery" data-role="batt-bar" style="width:0%"></div></div>
+            <span class="ksm-meter-num" data-role="batt-num">—</span>
           </div>
         </div>
         <div class="ksm-spark-foot">
-          <span data-role="power-src">AC Power</span>
-          <span data-role="cooling-state">Quiet</span>
+          <span data-role="power-src">—</span>
+          <span data-role="cooling-state">—</span>
         </div>
       </article>
     </div>
@@ -1167,7 +1132,7 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
       <div class="ksm-meta-items">
         <span class="ksm-meta-item">Kernel <strong data-role="meta-kernel">${escapeHtml(state.status.kernel)}</strong></span>
         <span class="ksm-meta-item">Security <strong data-role="meta-security">${escapeHtml(state.wxPolicy)}</strong></span>
-        <span class="ksm-meta-item">PSI <strong data-role="meta-psi">CPU 0.42 · Mem 0.18 · IO 0.09</strong></span>
+        <span class="ksm-meta-item">PSI <strong data-role="meta-psi">—</strong></span>
       </div>
       <span data-role="last-updated">Updated ${formatTime(state.lastUpdated)}</span>
     </div>
@@ -1245,72 +1210,103 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
 
   function renderSparkCards() {
     const st = state.status;
-    const ramTotal = Math.max(finiteNum(st.ramTotalGiB, FALLBACK_STATUS.ramTotalGiB), 0.1);
-    const ramUsed = clamp(finiteNum(st.ramUsedGiB, FALLBACK_STATUS.ramUsedGiB), 0, ramTotal);
-    const memPct = clamp((ramUsed / ramTotal) * 100, 0, 100);
-    const psiCpu = clamp(finiteNum(st.psiCpuSome10, 0), 0, 100);
-    const psiMem = clamp(finiteNum(st.psiMemSome10, 0), 0, 100);
-    const psiIo = clamp(finiteNum(st.psiIoSome10, 0), 0, 100);
-    const psiComposite = clamp((psiCpu + psiMem + psiIo) / 3, 0, 100);
-    const frameMs = clamp(finiteNum(state.frameMs, FALLBACK_STATUS.frameTimeMs), 1, 1000);
+    const ramTotal = finiteNum(st.ramTotalGiB, null);
+    const ramUsed = finiteNum(st.ramUsedGiB, null);
+    const memPct = ramTotal && ramTotal > 0 && ramUsed !== null ? clamp((ramUsed / ramTotal) * 100, 0, 100) : null;
+    const psiCpu = finiteNum(st.psiCpuSome10, null);
+    const psiMem = finiteNum(st.psiMemSome10, null);
+    const psiIo = finiteNum(st.psiIoSome10, null);
+    const hasPsi = psiCpu !== null || psiMem !== null || psiIo !== null;
+    const psiComposite = hasPsi
+      ? clamp(((psiCpu ?? 0) + (psiMem ?? 0) + (psiIo ?? 0)) / 3, 0, 100)
+      : null;
+    const frameMs = clamp(finiteNum(state.frameMs, 16.6), 1, 1000);
     const hz = Math.round(1000 / frameMs);
 
-    refs.cpuVal.textContent = `${clamp(finiteNum(st.cpuLoadPct, 0), 0, 100).toFixed(1)}%`;
-    refs.cpuCores.textContent = `${st.cpuCores} Cores`;
-    refs.cpuSub.textContent = `Frame ${frameMs.toFixed(1)} ms · ${hz}Hz`;
-    refs.cpuArch.textContent = st.arch;
-    refs.cpuSpark.innerHTML = buildSparklineSvg(cpuHistory, {
-      stroke: 'var(--sm-accent)',
-      fillId: `ksm-cpu-${uid}`,
-      maxVal: 100,
-    });
+    if (refs.cpuVal) refs.cpuVal.textContent = st.cpuLoadPct !== null ? `${clamp(st.cpuLoadPct, 0, 100).toFixed(1)}%` : '—';
+    if (refs.cpuCores) refs.cpuCores.textContent = st.cpuCores !== null ? `${st.cpuCores} Cores` : '—';
+    if (refs.cpuSub) refs.cpuSub.textContent = `Frame ${frameMs.toFixed(1)} ms · ${hz}Hz`;
+    if (refs.cpuArch) refs.cpuArch.textContent = st.arch || '—';
+    if (refs.cpuSpark) {
+      refs.cpuSpark.innerHTML = buildSparklineSvg(cpuHistory, {
+        stroke: 'var(--sm-accent)',
+        fillId: `ksm-cpu-${uid}`,
+        maxVal: 100,
+      });
+    }
 
-    refs.memVal.textContent = `${st.ramUsedGiB.toFixed(2)} GiB`;
-    refs.memPct.textContent = `${memPct.toFixed(1)}%`;
-    refs.memTotal.textContent = `Total ${st.ramTotalGiB.toFixed(2)} GiB`;
-    refs.memSpark.innerHTML = buildSparklineSvg(memHistory, {
-      stroke: 'var(--sm-violet)',
-      fillId: `ksm-mem-${uid}`,
-      maxVal: 100,
-    });
+    if (refs.memVal) refs.memVal.textContent = ramUsed !== null ? `${ramUsed.toFixed(2)} GiB` : '—';
+    if (refs.memPct) refs.memPct.textContent = memPct !== null ? `${memPct.toFixed(1)}%` : '—';
+    if (refs.memTotal) refs.memTotal.textContent = ramTotal !== null ? `Total ${ramTotal.toFixed(2)} GiB` : 'Total —';
+    if (refs.memSpark) {
+      refs.memSpark.innerHTML = buildSparklineSvg(memHistory, {
+        stroke: 'var(--sm-violet)',
+        fillId: `ksm-mem-${uid}`,
+        maxVal: 100,
+      });
+    }
 
-    refs.gpuIcd.textContent = st.vulkanPreferred;
-    refs.gpuIcd.title = st.vulkanPreferred;
-    refs.gpuBadge.textContent = `${st.vulkanCount} ICD${st.vulkanCount === 1 ? '' : 's'}`;
-    refs.gpuLoad.textContent = `GPU ${st.gpuLoadPct.toFixed(1)}%`;
-    refs.psiSummary.textContent = `PSI ${psiComposite.toFixed(2)}%`;
-    refs.gpuSpark.innerHTML = buildSparklineSvg(gpuHistory, {
-      stroke: 'var(--sm-emerald)',
-      fillId: `ksm-gpu-${uid}`,
-      maxVal: 100,
-    });
+    if (refs.gpuIcd) {
+      refs.gpuIcd.textContent = st.vulkanPreferred || 'Unavailable';
+      refs.gpuIcd.title = st.vulkanPreferred || 'Unavailable';
+    }
+    if (refs.gpuBadge) {
+      refs.gpuBadge.textContent = st.vulkanCount !== null ? `${st.vulkanCount} ICD${st.vulkanCount === 1 ? '' : 's'}` : '—';
+      refs.gpuBadge.className = `ksm-spark-badge ${st.vulkanCount !== null && st.vulkanCount > 0 ? 'is-ok' : ''}`.trim();
+    }
+    if (refs.gpuLoad) refs.gpuLoad.textContent = st.gpuLoadPct !== null ? `GPU ${st.gpuLoadPct.toFixed(1)}%` : 'GPU —';
+    if (refs.psiSummary) refs.psiSummary.textContent = psiComposite !== null ? `PSI ${psiComposite.toFixed(2)}%` : 'PSI —';
+    if (refs.gpuSpark) {
+      refs.gpuSpark.innerHTML = buildSparklineSvg(gpuHistory, {
+        stroke: 'var(--sm-emerald)',
+        fillId: `ksm-gpu-${uid}`,
+        maxVal: 100,
+      });
+    }
 
-    const tempC = Math.round(st.cpuTempC);
-    const battPct = Math.round(st.batteryPct);
-    const thermState = tempC < 58 ? 'COOL' : tempC < 78 ? 'WARM' : 'HOT';
-    const thermTone = tempC < 58 ? 'is-ok' : tempC < 78 ? 'is-warn' : 'is-hot';
-    const thermFillTone = tempC < 58 ? 'is-cool' : tempC < 78 ? '' : 'is-hot';
+    const tempC = st.cpuTempC !== null ? Math.round(st.cpuTempC) : null;
+    const battPct = st.batteryPct !== null ? Math.round(st.batteryPct) : null;
+    const thermState = tempC === null ? 'N/A' : tempC < 58 ? 'COOL' : tempC < 78 ? 'WARM' : 'HOT';
+    const thermTone = tempC === null ? '' : tempC < 58 ? 'is-ok' : tempC < 78 ? 'is-warn' : 'is-hot';
+    const thermFillTone = tempC === null ? 'is-cool' : tempC < 58 ? 'is-cool' : tempC < 78 ? '' : 'is-hot';
 
-    refs.thermVal.textContent = `${tempC}°C · ${battPct}%`;
-    refs.thermBadge.textContent = thermState;
-    refs.thermBadge.className = `ksm-spark-badge ${thermTone}`;
-    refs.thermBar.style.width = `${clamp(tempC, 5, 100)}%`;
-    refs.thermBar.className = `ksm-meter-fill is-thermal ${thermFillTone}`.trim();
-    refs.thermNum.textContent = `${tempC}°C`;
-    refs.battBar.style.width = `${clamp(battPct, 0, 100)}%`;
-    refs.battNum.textContent = `${battPct}%`;
-    refs.powerSrc.textContent = st.powerSource;
-    refs.coolingState.textContent = st.coolingState;
+    if (refs.thermVal) {
+      refs.thermVal.textContent =
+        tempC !== null && battPct !== null
+          ? `${tempC}°C · ${battPct}%`
+          : tempC !== null
+            ? `${tempC}°C`
+            : battPct !== null
+              ? `${battPct}%`
+              : '—';
+    }
+    if (refs.thermBadge) {
+      refs.thermBadge.textContent = thermState;
+      refs.thermBadge.className = `ksm-spark-badge ${thermTone}`.trim();
+    }
+    if (refs.thermBar) {
+      refs.thermBar.style.width = tempC !== null ? `${clamp(tempC, 5, 100)}%` : '0%';
+      refs.thermBar.className = `ksm-meter-fill is-thermal ${thermFillTone}`.trim();
+    }
+    if (refs.thermNum) refs.thermNum.textContent = tempC !== null ? `${tempC}°C` : '—';
+    if (refs.battBar) refs.battBar.style.width = battPct !== null ? `${clamp(battPct, 0, 100)}%` : '0%';
+    if (refs.battNum) refs.battNum.textContent = battPct !== null ? `${battPct}%` : '—';
+    if (refs.powerSrc) refs.powerSrc.textContent = st.powerSource || '—';
+    if (refs.coolingState) refs.coolingState.textContent = st.coolingState || '—';
 
-    refs.metaKernel.textContent = st.kernel;
-    refs.metaSecurity.textContent = state.wxPolicy;
-    refs.metaPsi.textContent = `CPU ${st.psiCpuSome10.toFixed(2)} · Mem ${st.psiMemSome10.toFixed(2)} · IO ${st.psiIoSome10.toFixed(2)}`;
-    refs.lastUpdated.textContent = `Updated ${formatTime(state.lastUpdated)}`;
+    if (refs.metaKernel) refs.metaKernel.textContent = st.kernel || '—';
+    if (refs.metaSecurity) refs.metaSecurity.textContent = state.wxPolicy;
+    if (refs.metaPsi) {
+      refs.metaPsi.textContent = hasPsi
+        ? `CPU ${(psiCpu ?? 0).toFixed(2)} · Mem ${(psiMem ?? 0).toFixed(2)} · IO ${(psiIo ?? 0).toFixed(2)}`
+        : '—';
+    }
+    if (refs.lastUpdated) refs.lastUpdated.textContent = `Updated ${formatTime(state.lastUpdated)}`;
 
-    refs.doctorPill.className = `ksm-pill ${state.doctorOk ? 'is-ok' : 'is-warn'}`;
-    refs.doctorText.textContent = state.doctorText;
-    refs.livePill.className = `ksm-pill ${state.live ? 'is-ok' : 'is-warn'}`;
-    refs.liveText.textContent = state.live ? 'LIVE · 5s' : 'LOCAL · 5s';
+    if (refs.doctorPill) refs.doctorPill.className = `ksm-pill ${state.doctorOk ? 'is-ok' : 'is-warn'}`;
+    if (refs.doctorText) refs.doctorText.textContent = state.doctorText;
+    if (refs.livePill) refs.livePill.className = `ksm-pill ${state.live ? 'is-ok' : 'is-warn'}`;
+    if (refs.liveText) refs.liveText.textContent = state.live ? 'LIVE · 5s' : 'STANDBY · 5s';
   }
 
   function renderDaemonStrip() {
@@ -1324,11 +1320,11 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
 
     refs.daemonsGrid.innerHTML = CORE_DAEMONS.map((daemonName) => {
       const proc = byName.get(daemonName) || {
-        pid: 0,
+        pid: null,
         name: daemonName,
-        state: 'standby',
-        cpu: 0,
-        memMiB: 0,
+        state: state.live ? 'standby' : 'offline',
+        cpu: null,
+        memMiB: null,
       };
       const dotCls = proc.state === 'running'
         ? 'is-running'
@@ -1336,6 +1332,9 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
           ? 'is-stopped'
           : 'is-sleeping';
       const selected = activeDaemon === daemonName;
+      const pidLabel = proc.pid !== null ? `#${escapeHtml(proc.pid)}` : '—';
+      const cpuLabel = proc.cpu !== null ? `${finiteNum(proc.cpu, 0).toFixed(1)}%` : '—';
+      const memLabel = proc.memMiB !== null ? `${finiteNum(proc.memMiB, 0).toFixed(0)}M` : '—';
       return `
         <button type="button" class="ksm-daemon-card${selected ? ' is-selected' : ''}" data-daemon-name="${escapeHtml(daemonName)}" aria-pressed="${selected ? 'true' : 'false'}">
           <div class="ksm-daemon-top">
@@ -1343,11 +1342,11 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
               <span class="ksm-daemon-dot ${dotCls}" aria-hidden="true"></span>
               <span>${escapeHtml(daemonName)}</span>
             </span>
-            <span class="ksm-daemon-pid">#${escapeHtml(proc.pid)}</span>
+            <span class="ksm-daemon-pid">${pidLabel}</span>
           </div>
           <div class="ksm-daemon-meta">
             <span>${escapeHtml(proc.state)}</span>
-            <span>${finiteNum(proc.cpu, 0).toFixed(1)}% · ${finiteNum(proc.memMiB, 0).toFixed(0)}M</span>
+            <span>${cpuLabel} · ${memLabel}</span>
           </div>
         </button>
       `;
@@ -1370,19 +1369,27 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
     filtered.sort((a, b) => {
       const av = a[state.sortKey];
       const bv = b[state.sortKey];
+      if (av === null && bv === null) return 0;
+      if (av === null) return 1;
+      if (bv === null) return -1;
       if (typeof av === 'number' && typeof bv === 'number') return (finiteNum(av, 0) - finiteNum(bv, 0)) * dir;
       return String(av).localeCompare(String(bv)) * dir;
     });
 
-    refs.procHeading.textContent = `Processes (${filtered.length})`;
+    if (refs.procHeading) refs.procHeading.textContent = `Processes (${filtered.length})`;
 
     for (const ind of root.querySelectorAll('[data-sort-ind]')) {
       const key = ind.getAttribute('data-sort-ind');
       ind.textContent = key === state.sortKey ? (state.sortDir === 'asc' ? '▲' : '▼') : '';
     }
 
+    if (!refs.procTbody) return;
+
     if (!filtered.length) {
-      refs.procTbody.innerHTML = `<tr><td colspan="6" class="ksm-empty">No matching processes.</td></tr>`;
+      const msg = state.processes.length === 0 && !state.live
+        ? 'Awaiting live process telemetry…'
+        : 'No matching processes.';
+      refs.procTbody.innerHTML = `<tr><td colspan="6" class="ksm-empty">${msg}</td></tr>`;
       return;
     }
 
@@ -1393,6 +1400,10 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
           : proc.state === 'stopped' || proc.state === 'halted'
             ? 'is-stopped'
             : 'is-sleeping';
+        const pidStr = proc.pid !== null ? escapeHtml(proc.pid) : '—';
+        const cpuStr = proc.cpu !== null ? `${finiteNum(proc.cpu, 0).toFixed(1)}%` : '—';
+        const memStr = proc.memMiB !== null ? `${finiteNum(proc.memMiB, 0).toFixed(1)} MiB` : '—';
+        const threadsStr = proc.threads !== null ? escapeHtml(proc.threads) : '—';
         return `
           <tr>
             <td>
@@ -1401,11 +1412,11 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
                 <span class="ksm-cat-tag">${escapeHtml(proc.category)}</span>
               </span>
             </td>
-            <td class="is-num">${escapeHtml(proc.pid)}</td>
+            <td class="is-num">${pidStr}</td>
             <td><span class="ksm-state-pill ${stateCls}">${escapeHtml(proc.state)}</span></td>
-            <td class="is-num">${finiteNum(proc.cpu, 0).toFixed(1)}%</td>
-            <td class="is-num">${finiteNum(proc.memMiB, 0).toFixed(1)} MiB</td>
-            <td class="is-num">${escapeHtml(proc.threads)}</td>
+            <td class="is-num">${cpuStr}</td>
+            <td class="is-num">${memStr}</td>
+            <td class="is-num">${threadsStr}</td>
           </tr>
         `;
       })
@@ -1436,36 +1447,42 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
 
       if (statusRes.status === 'fulfilled' && statusRes.value) {
         state.status = normalizeStatus(statusRes.value);
-      } else {
-        const jitter = (Math.random() - 0.5) * 1.8;
-        state.status.cpuLoadPct = clamp(Number((finiteNum(state.status.cpuLoadPct, FALLBACK_STATUS.cpuLoadPct) + jitter).toFixed(1)), 4, 85);
-        const gpuJitter = (Math.random() - 0.5) * 2.4;
-        state.status.gpuLoadPct = clamp(Number((finiteNum(state.status.gpuLoadPct, FALLBACK_STATUS.gpuLoadPct) + gpuJitter).toFixed(1)), 5, 90);
+        if (state.status.cpuLoadPct !== null) {
+          cpuHistory.push(state.status.cpuLoadPct);
+          if (cpuHistory.length > HISTORY_LEN) cpuHistory.shift();
+        }
+        if (state.status.ramTotalGiB && state.status.ramTotalGiB > 0 && state.status.ramUsedGiB !== null) {
+          const memPct = clamp((state.status.ramUsedGiB / state.status.ramTotalGiB) * 100, 0, 100);
+          memHistory.push(Number(memPct.toFixed(1)));
+          if (memHistory.length > HISTORY_LEN) memHistory.shift();
+        }
+        if (state.status.gpuLoadPct !== null) {
+          gpuHistory.push(state.status.gpuLoadPct);
+          if (gpuHistory.length > HISTORY_LEN) gpuHistory.shift();
+        }
       }
 
       if (secRes.status === 'fulfilled' && secRes.value) {
         const wxClean = secRes.value.wxClean !== false && finiteNum(secRes.value.wxViolations, 0) === 0;
         state.wxPolicy = wxClean ? 'W^X CLEAN · Seccomp · Landlock' : 'W^X REVIEW REQUIRED';
+      } else if (!anyLive) {
+        state.wxPolicy = 'Unavailable';
       }
 
       if (docRes.status === 'fulfilled' && docRes.value) {
         const ok = docRes.value.ok !== false && String(docRes.value.status || 'PASS').toUpperCase() !== 'FAIL';
         state.doctorOk = ok;
         state.doctorText = ok ? 'Doctor PASS' : 'Doctor WARN';
+      } else if (!anyLive) {
+        state.doctorOk = false;
+        state.doctorText = 'Doctor UNAVAILABLE';
       }
 
-      state.processes = buildProcessList(
-        svcRes.status === 'fulfilled' ? svcRes.value : null,
-        state.status.cpuLoadPct
-      );
-
-      const memPct = clamp((state.status.ramUsedGiB / Math.max(state.status.ramTotalGiB, 0.1)) * 100, 0, 100);
-      cpuHistory.push(state.status.cpuLoadPct);
-      if (cpuHistory.length > HISTORY_LEN) cpuHistory.shift();
-      memHistory.push(Number(memPct.toFixed(1)));
-      if (memHistory.length > HISTORY_LEN) memHistory.shift();
-      gpuHistory.push(state.status.gpuLoadPct);
-      if (gpuHistory.length > HISTORY_LEN) gpuHistory.shift();
+      if (svcRes.status === 'fulfilled' && svcRes.value) {
+        state.processes = buildProcessList(svcRes.value);
+      } else if (!anyLive) {
+        state.processes = [];
+      }
 
       state.lastUpdated = new Date();
       renderSparkCards();

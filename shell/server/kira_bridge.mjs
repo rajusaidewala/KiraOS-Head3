@@ -3081,6 +3081,7 @@ function sanitizeValueHostPaths(value) {
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       out[k] = sanitizeValueHostPaths(v);
     }
     return out;
@@ -5755,11 +5756,40 @@ function handleApiGamemodeStatus(res) {
 
 async function handleApiGamemodeLaunch(req, res) {
   const startedAt = Date.now();
+  if (!validatePostApiRequest(req, res)) {
+    recordSecurityAuditEvent({
+      route: '/api/gamemode/launch',
+      method: 'POST',
+      action: 'gamemode_launch',
+      target: '',
+      status: res.statusCode || 403,
+      ok: false,
+      durationMs: Date.now() - startedAt,
+      detail: 'post_validation_failed',
+    });
+    return;
+  }
+
   let body;
   try {
     body = await readJsonBody(req, res);
   } catch (err) {
-    sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+    const statusCode = err.statusCode || 400;
+    if (statusCode === 413 || statusCode === 408) {
+      res.setHeader('Connection', 'close');
+      res.once('finish', () => req.destroy());
+    }
+    recordSecurityAuditEvent({
+      route: '/api/gamemode/launch',
+      method: 'POST',
+      action: 'gamemode_launch',
+      target: '',
+      status: statusCode,
+      ok: false,
+      durationMs: Date.now() - startedAt,
+      detail: err.message || 'invalid_json_body',
+    });
+    sendJson(res, statusCode, { ok: false, error: err.message });
     return;
   }
 

@@ -13,6 +13,77 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+
+/* Deterministic flight ABI/syscall audit ring (bounded <= 64 entries, <4 KiB). */
+#define KIRA_FLIGHT_ABI_RING_CAP 64u
+
+#define KIRA_FLIGHT_ABI_FLAG_SIGSYS       (1u << 0)
+#define KIRA_FLIGHT_ABI_FLAG_FORCE_LOGGED (1u << 1)
+#define KIRA_FLIGHT_ABI_FLAG_QUARANTINED  (1u << 2)
+
+typedef struct {
+    int32_t  syscall_nr;
+    uint32_t verdict;
+    uint32_t abi_epoch;
+    uint32_t flags;
+} kira_flight_abi_record_t;
+
+typedef struct {
+    kira_flight_abi_record_t entries[KIRA_FLIGHT_ABI_RING_CAP];
+    uint32_t                 head;
+    uint32_t                 count;
+    uint64_t                 total_pushed;
+} kira_flight_abi_ring_t;
+
+_Static_assert(KIRA_FLIGHT_ABI_RING_CAP <= 64u,
+               "kira_flight_abi_ring_t capacity must be <= 64");
+_Static_assert(sizeof(kira_flight_abi_record_t) == 16u,
+               "kira_flight_abi_record_t must remain 16 B");
+_Static_assert(sizeof(kira_flight_abi_ring_t) < 4096u,
+               "kira_flight_abi_ring_t must stay under 4 KiB");
+
+static kira_flight_abi_ring_t g_flight_abi_ring;
+
+void kira_flight_abi_ring_reset(void) {
+    memset(&g_flight_abi_ring, 0, sizeof(g_flight_abi_ring));
+}
+
+void kira_flight_abi_ring_push(int32_t syscall_nr,
+                               uint32_t verdict,
+                               uint32_t abi_epoch,
+                               uint32_t flags) {
+    uint32_t idx = g_flight_abi_ring.head % KIRA_FLIGHT_ABI_RING_CAP;
+    g_flight_abi_ring.entries[idx].syscall_nr = syscall_nr;
+    g_flight_abi_ring.entries[idx].verdict = verdict;
+    g_flight_abi_ring.entries[idx].abi_epoch = abi_epoch;
+    g_flight_abi_ring.entries[idx].flags = flags;
+    g_flight_abi_ring.head = (idx + 1u) % KIRA_FLIGHT_ABI_RING_CAP;
+    if (g_flight_abi_ring.count < KIRA_FLIGHT_ABI_RING_CAP) {
+        g_flight_abi_ring.count++;
+    }
+    g_flight_abi_ring.total_pushed++;
+}
+
+uint32_t kira_flight_abi_ring_count(void) {
+    return g_flight_abi_ring.count;
+}
+
+uint64_t kira_flight_abi_ring_total(void) {
+    return g_flight_abi_ring.total_pushed;
+}
+
+bool kira_flight_abi_ring_get(uint32_t index, kira_flight_abi_record_t *out) {
+    if (out == NULL || index >= g_flight_abi_ring.count) {
+        return false;
+    }
+    uint32_t oldest = (g_flight_abi_ring.count == KIRA_FLIGHT_ABI_RING_CAP)
+                          ? g_flight_abi_ring.head
+                          : 0u;
+    uint32_t idx = (oldest + index) % KIRA_FLIGHT_ABI_RING_CAP;
+    *out = g_flight_abi_ring.entries[idx];
+    return true;
+}
+
 static bool sa_is_delim(char c) {
     return (c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
             c == ';' || c == ':' || c == ',' || c == '(');
@@ -340,6 +411,18 @@ int kira_sa_record_event(kira_sa_t *sa,
     ev->force_logged = tripped;
     slot->last_force_logged = tripped ? 1u : 0u;
 
+    uint32_t abi_flags = 0u;
+    if (ev->from_sigsys) {
+        abi_flags |= KIRA_FLIGHT_ABI_FLAG_SIGSYS;
+    }
+    if (tripped) {
+        abi_flags |= KIRA_FLIGHT_ABI_FLAG_FORCE_LOGGED;
+    }
+    if (slot->state == (uint8_t)KIRA_SA_STATE_QUARANTINED) {
+        abi_flags |= KIRA_FLIGHT_ABI_FLAG_QUARANTINED;
+    }
+    kira_flight_abi_ring_push(ev->syscall_nr, (uint32_t)slot->state, ev->arch, abi_flags);
+
     if (should_log) {
         (void)snprintf(sa->last_log_line, sizeof(sa->last_log_line),
                        "kira-seccomp-audit: svc=%s pid=%d uid=%u syscall=%d "
@@ -651,6 +734,29 @@ int kira_sa_selftest(void) {
     kira_sa_event_t extra = ev;
     if (kira_sa_record_event(&cap_sa, "svc-overflow", &extra, 1000u) != -ENOSPC) {
         return -18;
+    }
+
+    /* 8. Deterministic flight ABI/syscall audit ring */
+    kira_flight_abi_ring_reset();
+    if (kira_flight_abi_ring_count() != 0u || kira_flight_abi_ring_total() != 0u) {
+        return -19;
+    }
+    for (uint32_t i = 0u; i < KIRA_FLIGHT_ABI_RING_CAP + 4u; ++i) {
+        kira_flight_abi_ring_push((int32_t)(100u + i),
+                                  (uint32_t)KIRA_SA_STATE_WARN,
+                                  0xc000003eu,
+                                  KIRA_FLIGHT_ABI_FLAG_SIGSYS);
+    }
+    if (kira_flight_abi_ring_count() != KIRA_FLIGHT_ABI_RING_CAP ||
+        kira_flight_abi_ring_total() != (uint64_t)(KIRA_FLIGHT_ABI_RING_CAP + 4u)) {
+        return -20;
+    }
+    kira_flight_abi_record_t rec;
+    if (!kira_flight_abi_ring_get(0u, &rec) || rec.syscall_nr != 104 ||
+        rec.verdict != (uint32_t)KIRA_SA_STATE_WARN ||
+        rec.abi_epoch != 0xc000003eu ||
+        rec.flags != KIRA_FLIGHT_ABI_FLAG_SIGSYS) {
+        return -21;
     }
 
     return 0;

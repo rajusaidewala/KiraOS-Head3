@@ -198,6 +198,25 @@ int kira_ls_promote_atomic(kira_ls_iface_t *iface, bool gw_reachable, bool porta
     }
 }
 
+int kira_ct_lease_guard_verify(const uint8_t *expected_token,
+                               const uint8_t *presented_token,
+                               size_t token_len,
+                               uint64_t lease_epoch,
+                               uint64_t revocation_epoch)
+{
+    if (!expected_token || !presented_token || token_len == 0U)
+        return -1;
+
+    volatile uint8_t diff = 0U;
+    for (size_t i = 0U; i < token_len; ++i) {
+        diff = (uint8_t)(diff | (uint8_t)(expected_token[i] ^ presented_token[i]));
+    }
+
+    uint32_t token_bad = ((uint32_t)diff + 0xFFU) >> 8;
+    uint32_t epoch_bad = (lease_epoch < revocation_epoch) ? 1U : 0U;
+    return ((token_bad | epoch_bad) != 0U) ? -1 : 0;
+}
+
 static size_t ls_build_base_pkt(uint8_t pkt[512], uint32_t yiaddr)
 {
     memset(pkt, 0, 512U);
@@ -314,6 +333,19 @@ int kira_ls_selftest(void)
         kira_ls_commit_quarantine(&iface, &v6seal, key) != 0 ||
         iface.state != KLS_V6ONLY || kira_ls_promote_atomic(&iface, true, true) == 0)
         return -11;
+
+    /* 7. Constant-time lease guard verification and monotonic revocation epoch */
+    uint8_t guard_tok[32];
+    memcpy(guard_tok, seal.hmac_tag, sizeof(guard_tok));
+    if (kira_ct_lease_guard_verify(seal.hmac_tag, guard_tok, sizeof(guard_tok), 5U, 5U) != 0 ||
+        kira_ct_lease_guard_verify(seal.hmac_tag, guard_tok, sizeof(guard_tok), 6U, 5U) != 0 ||
+        kira_ct_lease_guard_verify(seal.hmac_tag, guard_tok, sizeof(guard_tok), 4U, 5U) == 0 ||
+        kira_ct_lease_guard_verify(NULL, guard_tok, sizeof(guard_tok), 5U, 5U) == 0 ||
+        kira_ct_lease_guard_verify(seal.hmac_tag, guard_tok, 0U, 5U, 5U) == 0)
+        return -12;
+    guard_tok[31] ^= 0x01U;
+    if (kira_ct_lease_guard_verify(seal.hmac_tag, guard_tok, sizeof(guard_tok), 6U, 5U) == 0)
+        return -12;
 
     return 0;
 }

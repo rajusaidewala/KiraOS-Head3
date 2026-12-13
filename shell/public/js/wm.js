@@ -1458,7 +1458,7 @@ export class KiraWM {
       record.el.classList.add('snapped-grid');
     }
 
-    record.rect = rect;
+    record.rect = this._clampRect(rect);
     this._animateSnapTransition(record);
     this._applyRect(record.el, record.rect);
     this.closeSnapLayoutFlyout();
@@ -1468,7 +1468,7 @@ export class KiraWM {
       document.dispatchEvent(
         new CustomEvent('kira:wm-snap-layout', {
           bubbles: true,
-          detail: { id: targetId, presetId, zoneIndex: Number(zoneIndex), rect },
+          detail: { id: targetId, presetId, zoneIndex: Number(zoneIndex), rect: { ...record.rect } },
         }),
       );
     }
@@ -4128,16 +4128,16 @@ body.kira-expose-active {
     const workarea = this.getWorkarea();
     for (const record of this.windows.values()) {
       if (record.maximized) {
-        record.rect = { ...workarea };
+        record.rect = this._clampRect(workarea);
         this._applyRect(record.el, record.rect);
       } else if (record.snapped === 'left' || record.snapped === 'right') {
-        record.rect = this._computeSnapRect(record.snapped, workarea);
+        record.rect = this._clampRect(this._computeSnapRect(record.snapped, workarea));
         this._applyRect(record.el, record.rect);
       } else if (typeof record.snapped === 'string' && record.snapped.includes(':')) {
         const [presetId, zoneStr] = record.snapped.split(':');
         const layoutRect = this._computeSnapLayoutRect(presetId, Number(zoneStr), workarea);
         if (layoutRect) {
-          record.rect = layoutRect;
+          record.rect = this._clampRect(layoutRect);
           this._applyRect(record.el, record.rect);
         }
       } else {

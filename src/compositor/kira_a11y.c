@@ -76,7 +76,7 @@ static const double k_srgb_to_linear[256] = {
 };
 
 static uint8_t clamp_u8_double(double v) {
-    if (v <= 0.0) {
+    if (!(v > 0.0)) {
         return 0U;
     }
     if (v >= 255.0) {
@@ -86,7 +86,7 @@ static uint8_t clamp_u8_double(double v) {
 }
 
 static float clamp_unit_float(float v) {
-    if (v <= 0.0f) {
+    if (!(v > 0.0f)) {
         return 0.0f;
     }
     if (v >= 1.0f) {
@@ -341,9 +341,9 @@ int kira_a11y_filter_buffer_ex(const uint32_t *src,
     if (src == NULL || dst == NULL) {
         return -1;
     }
-    if (filter == KIRA_A11Y_FILTER_NONE || strength <= 0.0f) {
+    if (filter == KIRA_A11Y_FILTER_NONE || !(strength > 0.0f)) {
         if (src != dst) {
-            memcpy(dst, src, count * sizeof(uint32_t));
+            memmove(dst, src, count * sizeof(uint32_t));
         }
         return 0;
     }
@@ -440,8 +440,8 @@ int kira_a11y_magnifier_map_point(const kira_a11y_rect_t *viewport,
         return -1;
     }
 
-    double nx = (double)(src_x - viewport->x) * (double)screen_w / (double)viewport->w;
-    double ny = (double)(src_y - viewport->y) * (double)screen_h / (double)viewport->h;
+    double nx = ((double)src_x - (double)viewport->x) * (double)screen_w / (double)viewport->w;
+    double ny = ((double)src_y - (double)viewport->y) * (double)screen_h / (double)viewport->h;
 
     *out_x = (int32_t)(nx >= 0.0 ? (nx + 0.5) : (nx - 0.5));
     *out_y = (int32_t)(ny >= 0.0 ? (ny + 0.5) : (ny - 0.5));
@@ -947,7 +947,7 @@ int kira_accesstree_remove_node(kira_accesstree_t *tree, uint32_t node_id) {
     remove_mask[target] = true;
 
     /* Iteratively mark descendants with bounded iterations. */
-    for (uint32_t pass = 0U; pass <= KIRA_ACCESSTREE_MAX_DEPTH; pass++) {
+    for (uint32_t pass = 0U; pass < KIRA_ACCESSTREE_MAX_NODES; pass++) {
         bool changed = false;
         for (uint32_t i = 0U; i < tree->staging.node_count; i++) {
             if (remove_mask[i]) {
@@ -1143,6 +1143,9 @@ int kira_accesstree_acquire_snapshot(const kira_accesstree_t *tree,
     }
 
     /* Fallback copy if writer is actively racing on every attempt. */
+    if (out_snap->node_count > KIRA_ACCESSTREE_MAX_NODES) {
+        out_snap->node_count = KIRA_ACCESSTREE_MAX_NODES;
+    }
     out_snap->stale = true;
     return KIRA_ACCESSTREE_OK;
 }

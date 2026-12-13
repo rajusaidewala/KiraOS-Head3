@@ -7,6 +7,10 @@
 
 #include <string.h>
 
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
+
 /* -------------------------------------------------------------------------
  * Internal bit-level helpers & self-contained math (zero -lm)
  * ------------------------------------------------------------------------- */
@@ -475,6 +479,84 @@ int kira_int8_dequantize(const int8_t *src,
     return KIRA_GEMM_OK;
 }
 
+#if defined(__AVX2__)
+static int32_t kira_gemm_int8_dot_avx2(const int8_t *a,
+                                       const int8_t *b,
+                                       size_t n) {
+    if (a == NULL || b == NULL || n == 0U) {
+        return 0;
+    }
+
+    const __m256i ones16 = _mm256_set1_epi16(1);
+    int64_t total_acc = 0;
+    size_t i = 0U;
+
+    /*
+     * Flush 32-bit vector lane accumulators to int64_t every 16,384 elements
+     * so per-lane int32 sums cannot overflow before final saturation.
+     */
+    while (i + 32U <= n) {
+        __m256i acc32 = _mm256_setzero_si256();
+        size_t chunk_end = i + 16384U;
+        if (chunk_end > n) {
+            chunk_end = n;
+        }
+
+        for (; i + 32U <= chunk_end; i += 32U) {
+            __m256i va = _mm256_loadu_si256((const __m256i *)(const void *)(a + i));
+            __m256i vb = _mm256_loadu_si256((const __m256i *)(const void *)(b + i));
+
+            __m256i ua = _mm256_abs_epi8(va);
+            __m256i sb = _mm256_sign_epi8(vb, va);
+
+            __m256i prod16 = _mm256_maddubs_epi16(ua, sb);
+            __m256i sum32  = _mm256_madd_epi16(prod16, ones16);
+            acc32 = _mm256_add_epi32(acc32, sum32);
+        }
+
+        __m128i lo = _mm256_castsi256_si128(acc32);
+        __m128i hi = _mm256_extracti128_si256(acc32, 1);
+        __m128i sum128 = _mm_add_epi32(lo, hi);
+        sum128 = _mm_hadd_epi32(sum128, sum128);
+        sum128 = _mm_hadd_epi32(sum128, sum128);
+        total_acc += (int64_t)_mm_cvtsi128_si32(sum128);
+    }
+
+    for (; i < n; i++) {
+        total_acc += (int64_t)a[i] * (int64_t)b[i];
+    }
+
+    if (total_acc > (int64_t)INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (total_acc < (int64_t)INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)total_acc;
+}
+#else
+static int32_t kira_gemm_int8_dot_avx2(const int8_t *a,
+                                       const int8_t *b,
+                                       size_t n) {
+    if (a == NULL || b == NULL || n == 0U) {
+        return 0;
+    }
+
+    int64_t total_acc = 0;
+    for (size_t i = 0U; i < n; i++) {
+        total_acc += (int64_t)a[i] * (int64_t)b[i];
+    }
+
+    if (total_acc > (int64_t)INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (total_acc < (int64_t)INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)total_acc;
+}
+#endif
+
 int kira_int8_dot(const int8_t *a,
                   const int8_t *b,
                   size_t n,
@@ -488,10 +570,7 @@ int kira_int8_dot(const int8_t *a,
         return KIRA_GEMM_ERR_NUMERIC;
     }
 
-    int64_t acc = 0;
-    for (size_t i = 0; i < n; i++) {
-        acc += (int64_t)a[i] * (int64_t)b[i];
-    }
+    int32_t acc = kira_gemm_int8_dot_avx2(a, b, n);
 
     double total = (double)acc * (double)scale_a * (double)scale_b;
     float res = (float)total;
@@ -530,10 +609,7 @@ int kira_int8_matvec(const int8_t *weights,
 
     for (size_t r = 0; r < rows; r++) {
         const int8_t *row_w = weights + r * cols;
-        int64_t acc = 0;
-        for (size_t c = 0; c < cols; c++) {
-            acc += (int64_t)row_w[c] * (int64_t)x[c];
-        }
+        int32_t acc = kira_gemm_int8_dot_avx2(row_w, x, cols);
         float r_scale = (row_scales != NULL) ? row_scales[r] : 1.0f;
         double total = (double)acc * (double)r_scale * (double)x_scale;
         float res = (float)total;

@@ -10,7 +10,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__linux__) || defined(__APPLE__)
 #include <sys/mount.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -213,7 +215,13 @@ int kira_dlc_verify_erofs(const char *img_path,
 }
 
 unsigned long kira_dlc_mount_ro_flags(void) {
+#if defined(__linux__)
     return (unsigned long)(MS_RDONLY | MS_NOSUID | MS_NODEV);
+#elif defined(__APPLE__)
+    return (unsigned long)(MNT_RDONLY | MNT_NOSUID | MNT_NODEV);
+#else
+    return 0UL;
+#endif
 }
 
 int kira_dlc_selftest(void) {

@@ -16,6 +16,8 @@ const width = Number(process.argv[5] || '1920');
 const height = Number(process.argv[6] || '1080');
 const viewMode = process.argv[7] || 'default';
 const themeMode = process.argv[8] || 'aurora';
+const accentMode = process.argv[9] || '';
+const wallpaperMode = process.argv[10] || '';
 
 const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const pubDir = path.join(rootDir, 'shell', 'public');
@@ -237,6 +239,9 @@ const inlineAssets = (css) =>
   });
 tokensCss = inlineAssets(tokensCss);
 const desktopCss = inlineAssets(fs.readFileSync(path.join(pubDir, 'css', 'desktop.css'), 'utf8'));
+const w42GlassCss = fs.existsSync(path.join(pubDir, 'css', 'w42_aluminium_glass.css')) ? inlineAssets(fs.readFileSync(path.join(pubDir, 'css', 'w42_aluminium_glass.css'), 'utf8')) : '';
+const w45GlassCss = fs.existsSync(path.join(pubDir, 'css', 'w45_continuity_glass.css')) ? inlineAssets(fs.readFileSync(path.join(pubDir, 'css', 'w45_continuity_glass.css'), 'utf8')) : '';
+const themesCss = fs.existsSync(path.join(pubDir, 'css', 'themes.css')) ? inlineAssets(fs.readFileSync(path.join(pubDir, 'css', 'themes.css'), 'utf8')) : '';
 const indexHtml = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
 
 function stripModuleSyntax(code, varExports = []) {
@@ -259,11 +264,14 @@ const filesJs = stripModuleSyntax(fs.readFileSync(path.join(pubDir, 'js', 'app_f
 const gamingJs = stripModuleSyntax(fs.readFileSync(path.join(pubDir, 'js', 'app_gaming.js'), 'utf8'), ['createGamingApp']);
 const settingsJs = stripModuleSyntax(fs.readFileSync(path.join(pubDir, 'js', 'app_settings.js'), 'utf8'), ['createSettingsApp']);
 const servicesJs = stripModuleSyntax(fs.readFileSync(path.join(pubDir, 'js', 'app_services.js'), 'utf8'), ['createServicesApp']);
+const themeEngineJs = fs.existsSync(path.join(pubDir, 'js', 'theme_engine.js')) ? fs.readFileSync(path.join(pubDir, 'js', 'theme_engine.js'), 'utf8') : '';
 const mainJs = stripModuleSyntax(fs.readFileSync(path.join(pubDir, 'js', 'main.js'), 'utf8'), ['api']);
 
 const fetchShim = `
 window.__KIRA_VIEW = ${JSON.stringify(viewMode)};
 window.__KIRA_THEME = ${JSON.stringify(themeMode)};
+window.__KIRA_ACCENT = ${JSON.stringify(accentMode)};
+window.__KIRA_WALLPAPER = ${JSON.stringify(wallpaperMode)};
 window.__KIRA_LIVE_SNAPSHOT = ${JSON.stringify(liveSnapshot)};
 window.__KIRA_API_SNAPSHOT = window.__KIRA_LIVE_SNAPSHOT;
 (function(){
@@ -366,9 +374,9 @@ const bundledHtml = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light dark" />
   <title>KiraOS v0.1.0-alpha — kira-shell</title>
-  <style>${tokensCss}\n${desktopCss}</style>
+  <style>${tokensCss}\n${desktopCss}\n${w42GlassCss}\n${w45GlassCss}\n${themesCss}</style>
 </head>
 <body>
 ${bodyInner}
@@ -382,6 +390,7 @@ ${bodyInner}
 <script>${gamingJs}</script>
 <script>${settingsJs}</script>
 <script>${servicesJs}</script>
+<script>${themeEngineJs}</script>
 <script>${mainJs}</script>
 </body>
 </html>`;

@@ -481,6 +481,36 @@ int  kira_winsta_acquire_secure_input(kira_winsta_ctx_t *ctx,
 int  kira_winsta_reclaim_if_dead(kira_winsta_ctx_t *ctx);
 int  kira_winsta_selftest(void);
 
+/* Desktop Station & Secure Input Isolation */
+typedef enum {
+    KIRA_DESK_DEFAULT = 0,
+    KIRA_DESK_SECURE  = 1,
+    KIRA_DESK_NOIO    = 2
+} kira_desk_tier_t;
+
+typedef struct {
+    kira_desk_tier_t active_tier;
+    uint32_t         locker_pid;
+    uint32_t         secure_input_pid;
+    uint32_t         clip_epoch[3];
+    uint8_t          active_integrity_level;
+    uint8_t          fail_closed_blanked;
+    uint8_t          reserved[2];
+} kira_desk_iso_t;
+
+void kira_desk_iso_init(kira_desk_iso_t *iso);
+int  kira_desk_iso_switch_tier(kira_desk_iso_t *iso,
+                               kira_desk_tier_t tier,
+                               uint32_t locker_pid,
+                               uint8_t integrity_level);
+int  kira_desk_iso_check_uipi(const kira_desk_iso_t *iso,
+                              uint8_t client_integrity_level);
+int  kira_desk_iso_acquire_secure_input(kira_desk_iso_t *iso,
+                                        uint32_t client_pid,
+                                        uint8_t client_integrity_level);
+int  kira_desk_iso_reclaim_dead_pid(kira_desk_iso_t *iso, uint32_t dead_pid);
+int  kira_desk_iso_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif
